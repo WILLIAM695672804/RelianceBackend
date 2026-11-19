@@ -17,6 +17,8 @@ class LoginRequest extends FormRequest
             'email'    => 'required|email',
             'password' => 'required|string',
             'code'     => 'nullable|string',
+            // Application mobile : session maintenue par le cookie « se souvenir de moi ».
+            'remember' => 'sometimes|boolean',
         ];
     }
 }

@@ -127,7 +127,7 @@ class AuthController extends Controller
             }
         }
 
-        Auth::guard('web')->login($user);
+        Auth::guard('web')->login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
         // Update last_login timestamp

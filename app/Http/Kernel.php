@@ -47,6 +47,7 @@ class Kernel extends HttpKernel
             \Illuminate\Routing\Middleware\ThrottleRequests::class . ':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Modules\Governance\Middleware\TrackAnalyticsMiddleware::class,
+            \App\Http\Middleware\RenewRememberCookie::class,
         ],
     ];
 

@@ -39,6 +39,9 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Durée du cookie « se souvenir de moi », en minutes ; 400 jours, plafond des navigateurs
+            // et du gestionnaire de cookies d'Android. Renouvelée à chaque usage (RenewRememberCookie).
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 576000),
         ],
     ],
 
