@@ -59,4 +59,39 @@ return [
         'sender' => env('SMS_SENDER', 'Reliance'),
     ],
 
+    // Connexion par Google et Apple. Un fournisseur aux identifiants incomplets n'est pas proposé.
+    'social' => [
+        // Base publique des adresses de retour déclarées chez les fournisseurs.
+        'callback_base' => env('SOCIAL_CALLBACK_BASE') ?: env('APP_URL'),
+        // Schémas de l'application mobile (production et développement, préproduction).
+        'app_schemes' => ['reliance', 'reliance-preprod'],
+    ],
+
+    // Itinéraires : OSRM auto-hébergé (deploiement/osrm.sh), prioritaire et sans coût.
+    'osrm' => [
+        'url' => env('OSRM_URL'),
+        // OSRM suppose une circulation fluide (54 à 75 km/h mesurés en ville à Yaoundé et Douala) :
+        // la durée est multipliée d'autant. À étalonner sur des trajets réels.
+        'duration_factor' => env('OSRM_DURATION_FACTOR', 2),
+    ],
+
+    // À défaut d'OSRM, Google Routes. Sans l'un ni l'autre, le suivi se poursuit sans tracé.
+    'google_maps' => [
+        'server_key' => env('GOOGLE_MAPS_SERVER_KEY'),
+        // 300 par jour : au plus 9 300 par mois, sous les 10 000 calculs gratuits.
+        'routes_daily_limit' => env('GOOGLE_ROUTES_DAILY_LIMIT', 300),
+    ],
+
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+    ],
+
+    'apple' => [
+        'client_id' => env('APPLE_CLIENT_ID'), // identifiant de service (Services ID)
+        'team_id' => env('APPLE_TEAM_ID'),
+        'key_id' => env('APPLE_KEY_ID'),
+        'private_key' => env('APPLE_PRIVATE_KEY'),
+    ],
+
 ];

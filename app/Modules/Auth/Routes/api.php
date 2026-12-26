@@ -31,6 +31,15 @@ Route::prefix('auth')->group(function () {
         return response()->json(['message' => 'Si le compte existe et n\'est pas vérifié, un nouveau lien a été envoyé.']);
     })->middleware('throttle:5,1');
 
+    // Connexion et inscription par Google ou Apple (application mobile)
+    Route::prefix('social')->controller(\App\Modules\Auth\Controllers\SocialAuthController::class)->group(function () {
+        Route::get('/providers', 'providers');
+        Route::post('/exchange', 'exchange')->middleware('throttle:20,1');
+        Route::post('/{provider}/start', 'start')->whereIn('provider', ['google', 'apple'])->middleware('throttle:20,1');
+        // Google revient par GET, Apple par un formulaire POST.
+        Route::match(['get', 'post'], '/{provider}/callback', 'callback')->whereIn('provider', ['google', 'apple'])->middleware('throttle:30,1');
+    });
+
     // Password Reset
     Route::post('/forgot-password', [\App\Modules\Auth\Controllers\PasswordResetController::class, 'forgotPassword'])->middleware('throttle:public-write');
     Route::post('/reset-password', [\App\Modules\Auth\Controllers\PasswordResetController::class, 'resetPassword'])->middleware('throttle:public-write');

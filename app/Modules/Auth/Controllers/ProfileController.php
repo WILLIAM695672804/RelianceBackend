@@ -4,6 +4,7 @@ namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -25,9 +26,20 @@ class ProfileController extends Controller
                 'max:255',
                 Rule::unique('users')->ignore($user->id)
             ],
+            // Informations d'agence, conservées en metadata comme à l'inscription.
+            'agency_name' => 'sometimes|string|max:255',
+            'address' => 'sometimes|string|max:500',
         ]);
 
-        $user->fill($validated);
+        $agency = $user->hasRole('agence') ? Arr::only($validated, ['agency_name', 'address']) : [];
+        $user->fill(Arr::except($validated, ['agency_name', 'address']));
+        $meta = array_merge($user->meta ?? [], $agency);
+        if (isset($validated['name'])) {
+            unset($meta['name_missing']);
+        }
+        if ($meta !== ($user->meta ?? [])) {
+            $user->meta = $meta ?: null;
+        }
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;

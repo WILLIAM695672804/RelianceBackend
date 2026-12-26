@@ -27,6 +27,11 @@ class AuthorizationMatrixTest extends TestCase
         'POST api/v1/auth/login',
         'POST api/v1/auth/register',
         'POST api/v1/auth/reset-password',
+        // Connexion par Google et Apple : la session n'est ouverte que par le code et le secret de la tentative
+        'GET api/v1/auth/social/providers',
+        'GET api/v1/auth/social/{provider}/callback', // également en POST, pour Apple
+        'POST api/v1/auth/social/{provider}/start',
+        'POST api/v1/auth/social/exchange',
         'GET api/v1/badges',
         'GET api/v1/badges/user/{id}',
         'POST api/v1/contact',
