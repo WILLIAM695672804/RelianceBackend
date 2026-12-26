@@ -20,6 +20,9 @@ class Schedule extends Model
         'tz',
     ];
 
+    /** Les horaires sont saisis en heure locale du Cameroun. */
+    protected $attributes = ['tz' => 'Africa/Douala'];
+
     protected static function booted()
     {
         static::creating(function ($schedule) {

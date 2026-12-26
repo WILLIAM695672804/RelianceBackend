@@ -25,11 +25,7 @@ class ScheduleController extends Controller
             Log::info("Fetching calendar data for user {$user->id}");
 
             // Fetch or create schedule for user
-            $schedule = Schedule::firstOrCreate([
-                'user_id' => $user->id
-            ], [
-                'tz' => 'UTC' 
-            ]);
+            $schedule = Schedule::firstOrCreate(['user_id' => $user->id]);
 
             $timeSlots = $schedule->timeSlots()->get();
             $exceptions = $schedule->exceptions()->get();
