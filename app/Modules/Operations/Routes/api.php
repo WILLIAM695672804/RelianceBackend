@@ -46,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/{id}/status', [JobController::class, 'updateStatus']);
         Route::put('/{id}/phases', [JobController::class, 'updatePhases']);
         Route::get('/{id}/tracking', [JobController::class, 'tracking']);
+        Route::get('/{id}/route', [JobController::class, 'route']);
     });
 
     // ── Interventions ───────���──────────────────────────────

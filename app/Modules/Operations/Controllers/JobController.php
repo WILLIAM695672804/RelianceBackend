@@ -193,6 +193,17 @@ class JobController extends Controller
         ]);
     }
 
+    /** Itinéraire du technicien en route ; `data` est nul s'il est indisponible. */
+    public function route(Request $request, string $id, \App\Modules\Operations\Services\RouteService $routes)
+    {
+        $job = TechnicianJob::with('request.address')->findOrFail($id);
+        if (!in_array($request->user()->id, [$job->request->client_id, $job->technician_id], true)) {
+            return response()->json(['message' => 'Non autorisé'], 403);
+        }
+
+        return response()->json(['status' => 'success', 'data' => $routes->forJob($job, $request->query('map') === 'google')]);
+    }
+
     /**
      * Annulation : les fonds mis sous séquestre pour les factures impayées de la demande
      * sont restitués au client.
