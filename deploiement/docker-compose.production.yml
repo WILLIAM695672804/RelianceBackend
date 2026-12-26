@@ -28,6 +28,8 @@ x-php: &php
     PUSHER_HOST: reliance-reverb
     PUSHER_PORT: 8080
     PUSHER_SCHEME: http
+    # Renseignée par deployer.sh lorsque le graphe routier est présent ; vide : suivi sans tracé.
+    OSRM_URL: ${OSRM_URL:-}
   volumes:
     - storage:/app/storage
     # Caches de configuration et de routes. Dans un volume et non dans l'image :
@@ -93,6 +95,21 @@ services:
       interne:
         aliases: [reliance-reverb]
     mem_limit: 256m
+
+  osrm:
+    # Itinéraires. Le graphe est préparé hors du serveur (2,3 Gio de mémoire), puis copié par publier.sh.
+    # « --mmap » : les données restent dans le cache de pages, que le noyau reprend si la mémoire manque.
+    image: ghcr.io/project-osrm/osrm-backend:v26.4.0
+    profiles: [itineraires]
+    command: osrm-routed --algorithm mld --mmap --max-viaroute-size 3 /data/cameroun.osrm
+    volumes:
+      - ${OSRM_DONNEES:-${HOME}/.local/share/reliance-osrm}/actif:/data:ro
+    networks:
+      interne:
+        aliases: [reliance-osrm]
+    mem_limit: 448m
+    cpus: 1
+    restart: unless-stopped
 
   planificateur:
     <<: *php

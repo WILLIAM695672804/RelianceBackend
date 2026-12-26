@@ -21,6 +21,12 @@ COMPOSITION="deploiement/docker-compose.production.yml"
 RESEAU="frontal"
 FRONTAL_RACINE="${FRONTAL_RACINE:-$HOME/AppSuivi/sasi-ia/config/proxy}"
 
+# Itinéraires : le service OSRM n'est activé que si son graphe a été copié (publier.sh).
+export OSRM_DONNEES="${OSRM_DONNEES:-$HOME/.local/share/reliance-osrm}"
+if [ -f "$OSRM_DONNEES/actif/cameroun.osrm.properties" ]; then
+    export COMPOSE_PROFILES=itineraires OSRM_URL=http://reliance-osrm:5000
+fi
+
 rouge() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
 vert()  { printf '\033[32m%s\033[0m\n' "$*"; }
 titre() { printf '\n\033[1m%s\033[0m\n' "$*"; }

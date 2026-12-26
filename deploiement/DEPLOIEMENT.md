@@ -122,6 +122,16 @@ swapoff /echange && fallocate -l 4G /echange && chmod 600 /echange
 mkswap /echange && swapon /echange && free -h
 ```
 
+## Publier depuis le poste de développement
+
+```bash
+bash deploiement/publier.sh
+```
+
+À lancer dans un terminal : le mot de passe du serveur est demandé une fois. Le script transmet la branche
+`main` locale sans passer par GitHub, sauvegarde la base, copie le graphe routier s'il a changé, exécute
+`deployer.sh`, puis vérifie Reliance, OSRM et SASI. `--sans-osrm` omet le moteur d'itinéraires.
+
 ## Mettre à jour
 
 ```bash
