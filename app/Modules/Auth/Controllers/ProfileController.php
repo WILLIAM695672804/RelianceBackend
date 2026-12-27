@@ -102,14 +102,7 @@ class ProfileController extends Controller
         $user = $request->user();
 
         if ($request->hasFile('avatar')) {
-            // Supprimer l'ancien avatar s'il existe et n'est pas par défaut
-            if ($user->avatar_url && !str_contains($user->avatar_url, 'default')) {
-                // TODO: Disk cleanup logic if needed
-            }
-
-            $path = $request->file('avatar')->store('avatars', 'public');
-            $user->avatar_url = config('app.url') . '/storage/' . $path;
-            $user->save();
+            $user->replaceAvatar($request->file('avatar'));
 
             return response()->json([
                 'message' => 'Avatar mis à jour',

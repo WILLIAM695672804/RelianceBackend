@@ -40,14 +40,7 @@ class TechnicianProfileController extends Controller
 
         // Handle Avatar Upload
         if ($request->hasFile('avatar')) {
-            $path = $request->file('avatar')->store('avatars', 'public');
-            
-            // Delete old avatar if exists
-            if ($user->avatar_url && !str_starts_with($user->avatar_url, 'http')) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($user->avatar_url);
-            }
-            
-            $user->avatar_url = $path; // Or full URL via Storage::url($path)
+            $user->replaceAvatar($request->file('avatar'));
         }
 
         // Generate JSON meta for extended fields

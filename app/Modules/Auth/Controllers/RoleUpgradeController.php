@@ -65,7 +65,12 @@ class RoleUpgradeController extends Controller
             ->join('users', 'role_upgrade_requests.user_id', '=', 'users.id')
             ->select('role_upgrade_requests.*', 'users.name', 'users.email', 'users.avatar_url')
             ->orderBy('role_upgrade_requests.created_at', 'desc')
-            ->paginate(20);
+            ->paginate(20)
+            // Lecture hors modèle : même mise en forme de la photo que partout ailleurs.
+            ->through(function ($row) {
+                $row->avatar_url = (new User)->getAvatarUrlAttribute($row->avatar_url);
+                return $row;
+            });
 
         return response()->json($requests);
     }

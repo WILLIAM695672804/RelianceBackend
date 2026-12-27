@@ -7,6 +7,8 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Permission\Traits\HasRoles;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Modules\Kyc\Models\KycDocument;
@@ -75,6 +77,45 @@ class User extends Authenticatable implements MustVerifyEmail
             }
         });
     }
+    /**
+     * Adresse complète de la photo de profil. La base contient, selon l'ancienneté du compte, un chemin
+     * (« avatars/x.jpg ») ou une adresse absolue : toutes les réponses passent par cette seule lecture.
+     */
+    public function getAvatarUrlAttribute(?string $value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        $path = self::storedAvatarPath($value);
+
+        return $path ? Storage::disk('public')->url($path) : $value;
+    }
+
+    /** Enregistre une nouvelle photo et supprime la précédente si elle est hébergée ici. */
+    public function replaceAvatar(UploadedFile $file): void
+    {
+        $previous = self::storedAvatarPath($this->getRawOriginal('avatar_url'));
+        $this->avatar_url = $file->store('avatars', 'public');
+        $this->save();
+
+        if ($previous) {
+            Storage::disk('public')->delete($previous);
+        }
+    }
+
+    /** Chemin sur le disque public, ou `null` pour une photo externe (compte Google, par exemple). */
+    private static function storedAvatarPath(?string $value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        if (!preg_match('#^https?://#', $value)) {
+            return ltrim($value, '/');
+        }
+
+        return preg_match('#/storage/(avatars/[^/?]+)$#', $value, $m) ? $m[1] : null;
+    }
+
     public function kycDocuments()
     {
         return $this->hasMany(KycDocument::class);
