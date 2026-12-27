@@ -15,8 +15,12 @@ class QuoteResource extends JsonResource
             'issuer'       => $this->whenLoaded('issuer', fn () => [
                 'id'   => $this->issuer->id,
                 'name' => $this->issuer->name,
+                'avatar_url' => $this->issuer->avatar_url,
             ]),
             'total_amount' => $this->total_amount,
+            // Contre-proposition du client, tant que le technicien n'y a pas répondu.
+            'counter_amount'  => $this->counter_amount,
+            'counter_message' => $this->counter_message,
             'breakdown'    => $this->breakdown,
             'status'       => $this->status,
             'valid_until'  => $this->valid_until?->toDateString(),

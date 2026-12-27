@@ -18,6 +18,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/', [ClientRequestController::class, 'store']);
         Route::get('/', [ClientRequestController::class, 'index']);
         Route::get('/{id}', [ClientRequestController::class, 'show']);
+        Route::post('/{id}/cancel', [ClientRequestController::class, 'cancel']);
         Route::post('/{id}/match', [ClientRequestController::class, 'match']);
         Route::post('/{id}/select-technician', [ProposalController::class, 'selectTechnician']);
     });

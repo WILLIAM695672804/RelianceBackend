@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Broadcast;
 
 // Default user channel
 Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
-    return (int) $user->id === (int) $id;
+    return $user->id === $id;
 });
 
 // Chat conversations
@@ -26,7 +26,7 @@ Broadcast::channel('conversation.{conversationId}', function ($user, $conversati
 
 // Proposals (for both technicians receiving proposals and clients receiving status updates)
 Broadcast::channel('proposals.{userId}', function ($user, $userId) {
-    return (int) $user->id === (int) $userId;
+    return $user->id === $userId;
 });
 
 // Job tracking (technician or client of the related request)
@@ -45,17 +45,17 @@ Broadcast::channel('tracking.{jobId}', function ($user, $jobId) {
 
 // Wallet balance & payments
 Broadcast::channel('wallet.{userId}', function ($user, $userId) {
-    return (int) $user->id === (int) $userId;
+    return $user->id === $userId;
 });
 
 // Notifications
 Broadcast::channel('notifications.{userId}', function ($user, $userId) {
-    return (int) $user->id === (int) $userId;
+    return $user->id === $userId;
 });
 
 // Quotes & invoices
 Broadcast::channel('quotes.{userId}', function ($user, $userId) {
-    return (int) $user->id === (int) $userId;
+    return $user->id === $userId;
 });
 
 // Disputes
@@ -67,7 +67,7 @@ Broadcast::channel('disputes.{disputeId}', function ($user, $disputeId) {
 
 // User-specific events (KYC, role upgrades)
 Broadcast::channel('user.{userId}', function ($user, $userId) {
-    return (int) $user->id === (int) $userId;
+    return $user->id === $userId;
 });
 
 // Admin dashboard (admin-only)

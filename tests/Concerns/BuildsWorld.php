@@ -67,11 +67,11 @@ trait BuildsWorld
     }
 
     /** Technicien vérifié, compétent en plomberie, géolocalisé à Douala (rayon par défaut 50 km, surchargeable via `meta.radius` de la localisation). */
-    protected function makeTechnician(array $locationMeta = [], float $lng = 9.7700, float $lat = 4.0500): User
+    protected function makeTechnician(array $locationMeta = [], float $lng = 9.7700, float $lat = 4.0500, float $travelFee = 0): User
     {
         $tech = $this->makeUser('technicien', ['rating' => 4.5]);
         $tech->skills()->attach($this->plumbingSkill()->id, [
-            'proficiency' => 80, 'hourly_rate' => 5000, 'travel_fee' => 1000,
+            'proficiency' => 80, 'hourly_rate' => 5000, 'travel_fee' => $travelFee,
         ]);
         $location = Location::create([
             'user_id' => $tech->id, 'label' => 'Zone', 'address' => 'Akwa', 'is_default' => true,
@@ -130,5 +130,13 @@ trait BuildsWorld
         $this->actingAs($tech, 'sanctum')->postJson("/api/v1/quotes/{$quoteId}/send")->assertSuccessful();
 
         return $quoteId;
+    }
+
+    /** Devis accepté dont le montant est bloqué sous séquestre. */
+    protected function fundQuote(User $client, User $tech, ClientRequest $request, float $total = 12000): void
+    {
+        $quoteId = $this->sentQuote($tech, $request, $total);
+        $this->fund($client, $total);
+        $this->actingAs($client, 'sanctum')->postJson("/api/v1/quotes/{$quoteId}/accept")->assertSuccessful();
     }
 }

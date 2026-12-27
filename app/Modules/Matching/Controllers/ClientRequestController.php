@@ -12,6 +12,8 @@ use App\Modules\Profile\Models\Location;
 use App\Modules\Profile\Models\Skill;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Modules\Operations\Models\TechnicianJob;
+use App\Modules\Operations\Services\CancellationService;
 
 class ClientRequestController extends Controller
 {
@@ -108,6 +110,53 @@ class ClientRequestController extends Controller
         return response()->json([
             'status' => 'success',
             'data'   => new ClientRequestResource($clientRequest),
+        ]);
+    }
+
+    /**
+     * Annulation par le client, tant que les travaux n'ont pas commencé. Le transport reste dû au
+     * technicien qui s'est déplacé ; le montant du devis est toujours rendu.
+     */
+    public function cancel(Request $request, string $id, CancellationService $cancellation)
+    {
+        $validated = $request->validate(['reason' => 'nullable|string|max:500']);
+        $clientRequest = ClientRequest::where('client_id', $request->user()->id)->findOrFail($id);
+
+        [$error, $job, $payTravel] = DB::transaction(function () use ($clientRequest, $cancellation, $validated) {
+            $locked = ClientRequest::whereKey($clientRequest->id)->lockForUpdate()->firstOrFail();
+            $job = TechnicianJob::where('request_id', $locked->id)->where('status', '!=', 'cancelled')
+                ->latest()->lockForUpdate()->first();
+            if (in_array($locked->status, ['completed', 'cancelled'], true)
+                || in_array($job?->status, ['in_progress', 'completed'], true)) {
+                return [true, null, false];
+            }
+            $payTravel = CancellationService::hasTravelled($job?->status);
+            $cancellation->close($locked, $payTravel);
+            $job?->update(['status' => 'cancelled', 'completion_notes' => $validated['reason'] ?? null]);
+
+            return [false, $job, $payTravel];
+        });
+        if ($error) {
+            return response()->json(['message' => 'Les travaux ont commencé ou la demande est close : ouvrez plutôt un litige.'], 422);
+        }
+
+        if ($job) {
+            event(new \App\Events\JobStatusChanged($job->fresh()));
+        }
+        $technicianId = $clientRequest->proposals()->where('status', 'accepted')->value('technician_id');
+        if ($technicianId) {
+            app(\App\Modules\Notification\Services\NotificationService::class)->send(
+                $technicianId,
+                'Mission annulée par le client',
+                $payTravel ? 'Votre transport vous a été versé.' : 'Vous ne vous étiez pas encore déplacé : aucun transport n\'est dû.',
+                ['type' => 'job_status', 'status' => 'cancelled', 'request_id' => $clientRequest->id],
+                ['in_app', 'push']
+            );
+        }
+
+        return response()->json([
+            'message' => 'Demande annulée',
+            'data'    => ['status' => 'cancelled', 'travel_paid' => $payTravel],
         ]);
     }
 

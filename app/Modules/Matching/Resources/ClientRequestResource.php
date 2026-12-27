@@ -32,6 +32,17 @@ class ClientRequestResource extends JsonResource
                     'estimated_skills'     => $this->analysis->estimated_skills,
                 ];
             }),
+            // Tarif transmis au technicien : c'est ce montant, et non l'estimation automatique, qu'il voit.
+            'proposal_price'  => $this->whenLoaded('proposals', function () {
+                $proposal = $this->proposals->firstWhere('status', 'accepted')
+                    ?? $this->proposals->where('status', 'pending')->sortByDesc('created_at')->first();
+                return $proposal ? (float) $proposal->price : null;
+            }),
+            'travel'          => $this->whenLoaded('proposals', fn () => \App\Modules\Finance\Services\TravelFeeService::summary(
+                $this->proposals->firstWhere('status', 'accepted')
+                    ?? $this->proposals->where('status', 'pending')->sortByDesc('created_at')->first()
+            )),
+            'settlement'      => $this->whenLoaded('proposals', fn () => $this->settlement()),
             'proposals_count' => $this->whenCounted('proposals'),
             // Interlocuteur retenu sur la demande (technicien de la proposition acceptée).
             // Permet au front de pré-remplir l'« utilisateur concerné » lors de l'ouverture d'un litige.
@@ -39,6 +50,7 @@ class ClientRequestResource extends JsonResource
                 return $this->acceptedProposal && $this->acceptedProposal->technician ? [
                     'id'   => $this->acceptedProposal->technician->id,
                     'name' => $this->acceptedProposal->technician->name,
+                    'avatar_url' => $this->acceptedProposal->technician->avatar_url,
                     'role' => 'technician',
                 ] : null;
             }),

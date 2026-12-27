@@ -16,6 +16,7 @@ class Proposal extends Model
         'request_id',
         'technician_id',
         'price',
+        'travel_fee',
         'message',
         'status',
         'expires_at',
@@ -23,6 +24,7 @@ class Proposal extends Model
 
     protected $casts = [
         'price'      => 'decimal:2',
+        'travel_fee' => 'decimal:2',
         'expires_at' => 'datetime',
     ];
 

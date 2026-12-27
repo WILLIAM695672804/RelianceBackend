@@ -21,6 +21,7 @@ class JobResource extends JsonResource
             'technician'               => $this->whenLoaded('technician', fn () => [
                 'id'   => $this->technician->id,
                 'name' => $this->technician->name,
+                'avatar_url' => $this->technician->avatar_url,
             ]),
             'status'                   => $this->status,
             'phases'                   => $this->phases,

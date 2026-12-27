@@ -87,6 +87,7 @@ class MatchingService
 
         return [
             'technicians' => array_map(fn($s) => [
+                'travel_fee'  => \App\Modules\Finance\Services\TravelFeeService::feeFor($s['technician'], $skillId),
                 'id'          => $s['technician']->id,
                 'name'        => $s['technician']->name,
                 'avatar_url'  => $s['technician']->avatar_url,
@@ -100,6 +101,7 @@ class MatchingService
                     'name'        => $sk->name,
                     'proficiency' => $sk->pivot->proficiency,
                     'hourly_rate' => $sk->pivot->hourly_rate,
+                    'travel_fee'  => $sk->pivot->travel_fee,
                 ]),
                 'badges'      => $s['technician']->badges->map(fn($b) => [
                     'code'     => $b->code,

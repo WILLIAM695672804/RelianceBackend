@@ -8,6 +8,7 @@ use App\Modules\Finance\Models\Wallet;
 use App\Modules\Finance\Resources\HoldResource;
 use App\Modules\Finance\Services\EscrowService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class HoldController extends Controller
 {
@@ -36,6 +37,11 @@ class HoldController extends Controller
         return HoldResource::collection($holds);
     }
 
+    private function isTravel(Hold $hold): bool
+    {
+        return str_starts_with((string) $hold->reason, \App\Modules\Finance\Services\TravelFeeService::REASON);
+    }
+
     /**
      * POST /v1/holds — Place a new hold (escrow).
      */
@@ -43,7 +49,8 @@ class HoldController extends Controller
     {
         $request->validate([
             'amount' => 'required|numeric|min:100',
-            'reason' => 'required|string|max:255',
+            // Préfixes réservés aux séquestres posés par le serveur.
+            'reason' => ['required', 'string', 'max:255', 'not_regex:/^(invoice|travel):/'],
         ]);
 
         try {
@@ -80,8 +87,19 @@ class HoldController extends Controller
             return response()->json(['message' => 'Non autorisé'], 403);
         }
 
+        if ($this->isTravel($hold)) {
+            return response()->json(['message' => 'Le transport est versé automatiquement au technicien.'], 422);
+        }
+
         try {
-            $payment = $this->escrow->captureHold($id, $request->payee_id, $request->method);
+            // Séquestre d'une facture : le bénéficiaire est son émetteur, et la facture est soldée.
+            $invoice = $hold->invoice();
+            $payment = DB::transaction(function () use ($id, $request, $invoice) {
+                $payment = $this->escrow->captureHold($id, $invoice?->issuer_id ?? $request->payee_id, $request->input('method'));
+                $invoice?->update(['status' => 'paid']);
+
+                return $payment;
+            });
 
             return response()->json([
                 'message' => 'Hold capturé, paiement effectué',
@@ -103,6 +121,12 @@ class HoldController extends Controller
         $user = $request->user();
         if (!$existing->wallet || ($existing->wallet->user_id !== $user->id && !$user->hasRole('admin'))) {
             return response()->json(['message' => 'Non autorisé'], 403);
+        }
+
+        // Le montant d'un devis accepté garantit le technicien : seule l'annulation de la mission ou un
+        // administrateur le restitue.
+        if (($existing->invoice() || $this->isTravel($existing)) && !$user->hasRole('admin')) {
+            return response()->json(['message' => 'Ce montant garantit une intervention : il est restitué si elle est annulée.'], 422);
         }
 
         try {

@@ -81,6 +81,7 @@ class RevenueAndCurrencyTest extends TestCase
         $tech = $this->makeTechnician();
         [$request] = $this->assignedMission($client, $tech);
         $quoteId = $this->sentQuote($tech, $request, 12000);
+        $this->fund($client, 50000);
         $invoiceId = $this->actingAs($client, 'sanctum')->postJson("/api/v1/quotes/{$quoteId}/accept")->json('data.invoice_id');
 
         $facture = $this->actingAs($client, 'sanctum')->getJson("/api/v1/invoices/{$invoiceId}")->assertOk()->json('data');

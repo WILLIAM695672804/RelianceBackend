@@ -4,6 +4,9 @@ namespace App\Modules\Operations\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Modules\Finance\Services\TravelFeeService;
+use App\Modules\Operations\Services\CancellationService;
 use App\Modules\Operations\Models\TechnicianJob;
 use App\Modules\Operations\Requests\UpdateJobStatusRequest;
 use App\Modules\Operations\Resources\JobResource;
@@ -92,6 +95,17 @@ class JobController extends Controller
 
         $validated = $request->validated();
         $previousStatus = $job->status;
+
+        // Les travaux ne commencent qu'une fois le devis accepté et son montant bloqué (ou réglé).
+        if (in_array($validated['status'], ['in_progress', 'completed'], true)
+            && !in_array($previousStatus, ['in_progress', 'completed'], true)
+            && !in_array($job->request?->settlement()['status'] ?? null, ['held', 'paid'], true)) {
+            return response()->json([
+                'message' => 'Le client doit d\'abord accepter votre devis et en bloquer le montant : les travaux ne peuvent pas commencer.',
+                'code'    => 'payment_not_secured',
+            ], 422);
+        }
+
         $updates = ['status' => $validated['status']];
 
         if ($validated['status'] === 'in_progress' && !$job->started_at) {
@@ -107,22 +121,32 @@ class JobController extends Controller
             $updates['phases'] = $validated['phases'];
         }
 
-        $job->update($updates);
+        $starting = in_array($validated['status'], ['in_progress', 'completed'], true);
+        $cancelling = $validated['status'] === 'cancelled' && !in_array($previousStatus, ['completed', 'cancelled'], true);
+        $disagreement = $cancelling && CancellationService::isDisagreement($job, $previousStatus);
+        DB::transaction(function () use ($job, $updates, $starting, $cancelling, $disagreement) {
+            $job->update($updates);
+            if ($starting && $job->request) {
+                app(TravelFeeService::class)->settle($job->request, true);
+            } elseif ($cancelling && $job->request) {
+                app(CancellationService::class)->close($job->request, $disagreement);
+            }
+        });
 
-        // Détection automatique des manquements (retard, annulation) : ne doit jamais bloquer la mise à jour.
-        try {
-            app(\App\Modules\Governance\Services\SlaDetectionService::class)->onJobStatusChanged($job->fresh(['appointment']), $previousStatus, $validated['status']);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Détection SLA échouée', ['job_id' => $job->id, 'erreur' => $e->getMessage()]);
+        // Un désaccord sur le prix n'est pas un manquement du technicien.
+        if (!$disagreement) {
+            // Détection automatique des manquements (retard, annulation) : ne doit jamais bloquer la mise à jour.
+            try {
+                app(\App\Modules\Governance\Services\SlaDetectionService::class)->onJobStatusChanged($job->fresh(['appointment']), $previousStatus, $validated['status']);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Détection SLA échouée', ['job_id' => $job->id, 'erreur' => $e->getMessage()]);
+            }
         }
 
         // La demande suit la mission : sans cela, le client ne peut jamais déposer d'avis
         // (ReviewController exige une demande « completed »).
         if ($validated['status'] === 'completed') {
             $job->request?->update(['status' => 'completed']);
-        } elseif ($validated['status'] === 'cancelled') {
-            $job->request?->update(['status' => 'cancelled']);
-            $this->releaseInvoiceHolds($job);
         }
 
         if ($job->request?->client_id) {
@@ -202,24 +226,5 @@ class JobController extends Controller
         }
 
         return response()->json(['status' => 'success', 'data' => $routes->forJob($job, $request->query('map') === 'google')]);
-    }
-
-    /**
-     * Annulation : les fonds mis sous séquestre pour les factures impayées de la demande
-     * sont restitués au client.
-     */
-    private function releaseInvoiceHolds(TechnicianJob $job): void
-    {
-        $invoiceIds = \App\Modules\Operations\Models\Invoice::whereHas('quote', fn ($q) => $q->where('request_id', $job->request_id))
-            ->where('status', 'unpaid')
-            ->pluck('id');
-
-        $escrow = app(\App\Modules\Finance\Services\EscrowService::class);
-        foreach ($invoiceIds as $invoiceId) {
-            \App\Modules\Finance\Models\Hold::where('reason', 'invoice:' . $invoiceId)
-                ->where('status', 'held')
-                ->get()
-                ->each(fn ($hold) => $escrow->releaseHold($hold->id));
-        }
     }
 }

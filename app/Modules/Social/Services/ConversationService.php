@@ -8,7 +8,10 @@ use App\Modules\Social\Models\Conversation;
 use App\Modules\Social\Models\ConversationMember;
 use App\Modules\Social\Models\Message;
 use App\Modules\Social\Models\MessageAttachment;
+use App\Modules\Notification\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class ConversationService
 {
@@ -45,7 +48,7 @@ class ConversationService
                     ->where('user_id', '!=', $creatorId)
                     ->increment('unread_count');
 
-                broadcast(new MessageSent($message))->toOthers();
+                $this->announce($message, $allMembers->reject(fn ($id) => $id === $creatorId)->all());
             }
 
             return $conversation->load(['members.user', 'lastMessage']);
@@ -74,13 +77,20 @@ class ConversationService
                 }
             }
 
+            // Une seule notification par série de messages non lus.
+            $newlyUnread = ConversationMember::where('conversation_id', $conversationId)
+                ->where('user_id', '!=', $senderId)
+                ->where('unread_count', 0)
+                ->pluck('user_id')
+                ->all();
+
             ConversationMember::where('conversation_id', $conversationId)
                 ->where('user_id', '!=', $senderId)
                 ->increment('unread_count');
 
             $message->load('sender');
 
-            broadcast(new MessageSent($message))->toOthers();
+            $this->announce($message, $newlyUnread);
 
             return $message;
         });
@@ -103,7 +113,40 @@ class ConversationService
                 ->where('user_id', $userId)
                 ->update(['unread_count' => 0]);
 
-            broadcast(new MessageRead($conversationId, $userId, $now->toISOString()))->toOthers();
+            $this->afterCommit(fn () => broadcast(new MessageRead($conversationId, $userId, $now->toISOString()))->toOthers());
+        });
+    }
+
+    /** Diffuse un message enregistré et prévient ses destinataires. */
+    private function announce(Message $message, array $recipientIds): void
+    {
+        $this->afterCommit(fn () => broadcast(new MessageSent($message))->toOthers());
+        $this->afterCommit(function () use ($message, $recipientIds) {
+            $sender = $message->sender()->value('name') ?? 'Reliance';
+            foreach ($recipientIds as $userId) {
+                app(NotificationService::class)->send(
+                    $userId,
+                    "Message de {$sender}",
+                    Str::limit($message->body ?: 'Pièce jointe', 120),
+                    ['type' => 'message', 'conversation_id' => $message->conversation_id],
+                    ['in_app', 'push']
+                );
+            }
+        });
+    }
+
+    /**
+     * Exécute la diffusion une fois le message validé en base : plus tôt, le destinataire relirait la
+     * conversation sans le nouveau message ; en échec, elle annulerait l'envoi.
+     */
+    private function afterCommit(callable $broadcast): void
+    {
+        DB::afterCommit(function () use ($broadcast) {
+            try {
+                $broadcast();
+            } catch (\Throwable $e) {
+                Log::warning('Diffusion de message échouée : ' . $e->getMessage());
+            }
         });
     }
 

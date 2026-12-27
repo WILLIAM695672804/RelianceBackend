@@ -16,7 +16,7 @@ class TechnicianCardResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'avatar_url' => $this->avatar_url ? Storage::disk('public')->url($this->avatar_url) : null,
+            'avatar_url' => $this->avatar_url,
             'verified' => (bool) $this->verified,
             'rating' => (float) $this->rating,
             'num_reviews' => (int) $this->num_reviews,
@@ -29,6 +29,7 @@ class TechnicianCardResource extends JsonResource
                 'category' => $skill->category,
                 'proficiency' => $skill->pivot->proficiency,
                 'hourly_rate' => $skill->pivot->hourly_rate,
+                'travel_fee' => $skill->pivot->travel_fee,
             ]),
             'location' => [
                 'city' => $location->city ?? null,

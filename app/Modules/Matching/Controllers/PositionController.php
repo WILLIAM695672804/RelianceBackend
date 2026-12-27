@@ -50,11 +50,17 @@ class PositionController extends Controller
      */
     public function getTechnicianPosition(Request $request)
     {
+        $request->validate(['request_id' => 'nullable|uuid']);
+
         // Find the active mission for this client
         $proposal = Proposal::whereHas('request', function ($q) use ($request) {
-                $q->where('client_id', $request->user()->id);
+                $q->where('client_id', $request->user()->id)
+                    ->whereNotIn('status', ['completed', 'cancelled'])
+                    ->when($request->query('request_id'), fn ($q, $id) => $q->where('id', $id));
             })
             ->whereIn('status', ['pending', 'accepted'])
+            // Un technicien simplement sollicité ne doit pas masquer celui qui est en route.
+            ->orderByRaw("CASE status WHEN 'accepted' THEN 0 ELSE 1 END")
             ->orderBy('updated_at', 'desc')
             ->first();
 

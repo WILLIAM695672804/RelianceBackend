@@ -32,7 +32,7 @@ class IdentityHubResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'phone' => $this->phone,
-            'avatar_url' => $this->avatar_url ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->avatar_url) : null,
+            'avatar_url' => $this->avatar_url,
             'verified' => (bool) $this->verified,
             'rating' => (float) $this->rating,
             'num_reviews' => (int) $this->num_reviews,
@@ -47,6 +47,7 @@ class IdentityHubResource extends JsonResource
                 'category' => $skill->category,
                 'proficiency' => $skill->pivot->proficiency,
                 'hourly_rate' => $skill->pivot->hourly_rate,
+                'travel_fee' => $skill->pivot->travel_fee,
                 'travel_fee' => $skill->pivot->travel_fee,
             ]),
 

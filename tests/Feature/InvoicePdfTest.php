@@ -28,6 +28,7 @@ class InvoicePdfTest extends TestCase
         $tech = $this->makeTechnician();
         [$request] = $this->assignedMission($client, $tech);
         $quoteId = $this->sentQuote($tech, $request, 12000);
+        $this->fund($client, 50000);
         $id = $this->actingAs($client, 'sanctum')->postJson("/api/v1/quotes/{$quoteId}/accept")->json('data.invoice_id');
 
         return [$client, $tech, Invoice::findOrFail($id)];

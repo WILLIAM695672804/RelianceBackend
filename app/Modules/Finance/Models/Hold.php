@@ -44,4 +44,14 @@ class Hold extends Model
     {
         return $this->belongsTo(Payment::class, 'related_payment');
     }
+
+    /** Facture garantie par ce séquestre (motif `invoice:{id}`), s'il y en a une. */
+    public function invoice(): ?\App\Modules\Operations\Models\Invoice
+    {
+        $id = \Illuminate\Support\Str::after((string) $this->reason, 'invoice:');
+
+        return str_starts_with((string) $this->reason, 'invoice:') && \Illuminate\Support\Str::isUuid($id)
+            ? \App\Modules\Operations\Models\Invoice::with('quote')->find($id)
+            : null;
+    }
 }

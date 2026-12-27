@@ -16,6 +16,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/{id}/send', [QuoteController::class, 'send']);
         Route::post('/{id}/accept', [QuoteController::class, 'accept']);
         Route::post('/{id}/reject', [QuoteController::class, 'reject']);
+        Route::post('/{id}/negotiate', [QuoteController::class, 'negotiate']);
+        Route::post('/{id}/answer-counter', [QuoteController::class, 'answerCounter']);
     });
 
     // Devis par demande client

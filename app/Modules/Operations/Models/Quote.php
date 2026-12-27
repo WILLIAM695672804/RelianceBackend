@@ -20,10 +20,13 @@ class Quote extends Model
         'breakdown',
         'status',
         'valid_until',
+        'counter_amount',
+        'counter_message',
     ];
 
     protected $casts = [
         'total_amount' => 'decimal:2',
+        'counter_amount' => 'decimal:2',
         'breakdown'    => 'array',
         'valid_until'  => 'date',
     ];
@@ -52,8 +55,9 @@ class Quote extends Model
         return $this->hasMany(Invoice::class, 'quote_id');
     }
 
+    /** Seul un devis envoyé et en attente de réponse s'accepte, se refuse ou se négocie. */
     public function isAcceptable(): bool
     {
-        return in_array($this->status, ['draft', 'sent']);
+        return $this->status === 'sent';
     }
 }
