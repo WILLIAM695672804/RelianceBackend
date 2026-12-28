@@ -12,6 +12,7 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'payer_id' => $this->payer_id,
             'payee_id' => $this->payee_id,
+            'payee' => $this->whenLoaded('payee', fn () => $this->payee ? ['id' => $this->payee->id, 'name' => $this->payee->name, 'email' => $this->payee->email] : null),
             'method' => $this->method,
             'amount' => (float) $this->amount,
             'currency' => $this->currency,

@@ -5,6 +5,9 @@ return [
     // et « authentification 2FA robuste »). Désactivé par défaut : à activer en production.
     'require_2fa_clients' => (bool) env('REQUIRE_2FA_CLIENTS', false),
 
+    // Montant maximal (XAF) d'une recharge manuelle par un administrateur.
+    'admin_credit_max' => (int) env('ADMIN_CREDIT_MAX', 1000000),
+
     // Durée maximale d'une connexion SSE (secondes) avant fermeture et reconnexion du client.
     'sse_max_seconds' => (int) env('SSE_MAX_SECONDS', 300),
 

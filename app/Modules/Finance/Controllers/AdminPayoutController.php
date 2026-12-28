@@ -4,6 +4,7 @@ namespace App\Modules\Finance\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Finance\Models\PlatformRevenue;
 use App\Modules\Finance\Models\Wallet;
 use App\Modules\Finance\Models\Transaction;
 use App\Modules\Finance\Resources\PaymentResource;
@@ -69,6 +70,12 @@ class AdminPayoutController extends Controller
                     'approved_by' => $request->user()->id,
                 ],
             ]);
+
+            // Le portefeuille est débité du montant demandé ; le bénéficiaire reçoit ce montant moins les frais.
+            $fees = (float) ($payment->metadata['fees'] ?? 0);
+            if ($fees > 0) {
+                PlatformRevenue::create(['payment_id' => $payment->id, 'source' => 'withdrawal_commission', 'amount' => $fees, 'currency' => $payment->currency]);
+            }
 
             $payment->update([
                 'status'     => 'settled',

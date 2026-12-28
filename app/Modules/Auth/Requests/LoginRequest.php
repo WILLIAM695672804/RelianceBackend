@@ -17,6 +17,9 @@ class LoginRequest extends FormRequest
             'email'    => 'required|email',
             'password' => 'required|string',
             'code'     => 'nullable|string',
+            // Jeton d'appareil reconnu (application mobile) ; le site emploie un cookie.
+            'device_token' => 'nullable|string',
+            'wants_device_token' => 'sometimes|boolean',
             // Application mobile : session maintenue par le cookie « se souvenir de moi ».
             'remember' => 'sometimes|boolean',
         ];

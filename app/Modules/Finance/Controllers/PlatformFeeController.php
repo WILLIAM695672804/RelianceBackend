@@ -4,6 +4,7 @@ namespace App\Modules\Finance\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\PlatformFee;
+use App\Modules\Finance\Services\PlatformFeeService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -29,7 +30,7 @@ class PlatformFeeController extends Controller
             // Un pourcentage est une fraction du montant (0,10 = 10 %) : au-delà de 1, les frais
             // dépasseraient le montant et le net du bénéficiaire serait négatif.
             'value' => ['required', 'numeric', 'min:0', Rule::when($request->input('fee_type') === 'percentage', ['max:1'])],
-            'applies_to' => 'required|string|max:50',
+            'applies_to' => ['required', Rule::in(PlatformFeeService::APPLIES_TO)],
             'meta' => 'nullable|array',
         ]);
 
@@ -54,7 +55,7 @@ class PlatformFeeController extends Controller
             'name' => 'sometimes|string|max:100',
             'fee_type' => 'sometimes|in:percentage,fixed',
             'value' => ['sometimes', 'numeric', 'min:0', Rule::when($request->input('fee_type', $fee->fee_type) === 'percentage', ['max:1'])],
-            'applies_to' => 'sometimes|string|max:50',
+            'applies_to' => ['sometimes', Rule::in(PlatformFeeService::APPLIES_TO)],
             'meta' => 'nullable|array',
         ]);
 

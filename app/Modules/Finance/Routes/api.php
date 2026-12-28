@@ -8,10 +8,12 @@ use App\Modules\Finance\Controllers\HoldController;
 use App\Modules\Finance\Controllers\PlatformFeeController;
 use App\Modules\Finance\Controllers\CreditController;
 use App\Modules\Finance\Controllers\WebhookController;
+use App\Modules\Finance\Controllers\AdminFinanceController;
 use App\Modules\Finance\Controllers\AdminPayoutController;
 
 // ── Public Webhook Routes (no auth, verified by signature) ──
 Route::post('webhooks/notchpay', [WebhookController::class, 'notchpay']);
+Route::post('webhooks/fapshi', [WebhookController::class, 'fapshi']);
 
 Route::middleware(['auth:sanctum'])->group(function () {
 
@@ -43,6 +45,13 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // ── Admin Finance Routes ────────────────────────────────
     Route::middleware('role:admin')->group(function () {
+        // Supervision des comptes et des mouvements de fonds
+        Route::get('admin/finance/summary', [AdminFinanceController::class, 'summary']);
+        Route::get('admin/finance/accounts', [AdminFinanceController::class, 'accounts']);
+        Route::get('admin/finance/movements', [AdminFinanceController::class, 'movements']);
+        Route::get('admin/finance/holds', [AdminFinanceController::class, 'holds']);
+        Route::post('admin/finance/accounts/{id}/credit', [AdminFinanceController::class, 'credit'])->whereUuid('id');
+
         // Platform Fees Admin
         Route::get('admin/revenue', [\App\Modules\Finance\Controllers\AdminRevenueController::class, 'index']);
         Route::get('admin/fees', [PlatformFeeController::class, 'index']);

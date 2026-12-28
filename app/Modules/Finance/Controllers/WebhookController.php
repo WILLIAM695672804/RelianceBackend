@@ -7,6 +7,7 @@ use App\Modules\Finance\Models\Payment;
 use App\Modules\Finance\Models\Wallet;
 use App\Modules\Finance\Models\Transaction;
 use App\Modules\Finance\Services\PaymentGateway\PaymentGatewayFactory;
+use App\Modules\Finance\Services\PaymentCollector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -63,6 +64,40 @@ class WebhookController extends Controller
     }
 
     /**
+     * POST /v1/webhooks/fapshi — Changement d'état d'un paiement Fapshi.
+     * Le contenu n'est jamais cru : il désigne un paiement, dont l'état est relu auprès de Fapshi.
+     */
+    public function fapshi(Request $request, PaymentCollector $collector)
+    {
+        $secret = (string) config('services.fapshi.webhook_secret');
+        if ($secret === '' && !app()->environment('local', 'testing')) {
+            Log::critical('Fapshi webhook : FAPSHI_WEBHOOK_SECRET absent, notification refusée');
+            return response()->json(['message' => 'Webhook non configuré'], 503);
+        }
+        if ($secret !== '' && !hash_equals($secret, (string) $request->header('x-wh-secret'))) {
+            Log::warning('Fapshi webhook : secret invalide', ['ip' => $request->ip()]);
+            return response()->json(['message' => 'Secret invalide'], 401);
+        }
+
+        $transId = $request->input('transId');
+        $paymentId = $request->input('externalId');
+        $payment = is_string($transId) && $transId !== '' ? Payment::where('external_ref', $transId)->first() : null;
+        // La notification peut précéder l'enregistrement de la référence.
+        $payment ??= is_string($paymentId) && Str::isUuid($paymentId) ? Payment::find($paymentId) : null;
+        if (!$payment || ($payment->metadata['provider'] ?? null) !== 'fapshi') {
+            return response()->json(['message' => 'Paiement inconnu'], 404);
+        }
+
+        try {
+            $payment = $collector->refresh($payment, 'gateway_callback', force: true);
+        } catch (\Throwable $e) {
+            Log::error('Fapshi webhook : vérification impossible', ['payment_id' => $payment->id, 'erreur' => $e->getMessage()]);
+        }
+
+        return response()->json(['status' => $payment->status]);
+    }
+
+    /**
      * Process a payment callback: settle the payment and credit the wallet.
      */
     private function processCallback(string $externalRef, string $method, array $rawData)
@@ -75,7 +110,7 @@ class WebhookController extends Controller
 
         // Verify with gateway
         try {
-            $gateway = PaymentGatewayFactory::make($method);
+            $gateway = PaymentGatewayFactory::make($method, 'notchpay');
             $status = $gateway->checkStatus($externalRef);
 
             if (in_array($status['status'], ['SUCCESSFUL', 'SUCCESS', 'COMPLETED', 'COMPLETE'])) {

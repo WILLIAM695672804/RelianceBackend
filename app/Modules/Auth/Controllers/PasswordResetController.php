@@ -29,6 +29,7 @@ class PasswordResetController extends Controller
                 $user->password = Hash::make($password);
                 $user->save();
                 $user->tokens()->delete();
+                app(\App\Modules\Auth\Services\TrustedDeviceService::class)->forgetAll($user);
             }
         );
 

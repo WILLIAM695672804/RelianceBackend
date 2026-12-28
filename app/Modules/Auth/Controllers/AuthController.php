@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Auth\Models\User;
 use App\Modules\Auth\Requests\RegisterRequest;
 use App\Modules\Auth\Requests\LoginRequest;
+use App\Modules\Auth\Services\TrustedDeviceService;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -76,7 +77,7 @@ class AuthController extends Controller
     /**
      * Connexion
      */
-    public function login(LoginRequest $request)
+    public function login(LoginRequest $request, TrustedDeviceService $devices)
     {
         $user = User::where('email', $request->email)->first();
 
@@ -105,7 +106,9 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if ($user->two_factor_enabled) {
+        // Le code n'est demandé qu'à la première connexion depuis un appareil.
+        $deviceToken = null;
+        if ($user->two_factor_enabled && !$devices->recognizes($user, $request)) {
             if (!$request->code) {
                 return response()->json([
                     'message' => 'Code 2FA requis',
@@ -125,6 +128,7 @@ class AuthController extends Controller
                     'message' => 'Code 2FA invalide'
                 ], 401);
             }
+            $deviceToken = $devices->trust($user, $request);
         }
 
         Auth::guard('web')->login($user, $request->boolean('remember'));
@@ -145,6 +149,7 @@ class AuthController extends Controller
             'message' => 'Connexion réussie',
             'user'    => $user,
             'requires_2fa_setup' => \App\Http\Middleware\RequireTwoFactorForClients::doitActiver($user),
+            ...TrustedDeviceService::payload($request, $deviceToken),
         ]);
     }
 

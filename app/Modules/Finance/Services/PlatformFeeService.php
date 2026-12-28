@@ -10,6 +10,20 @@ use App\Modules\Finance\Models\PlatformFee;
  */
 class PlatformFeeService
 {
+    /** Opérations sur lesquelles des frais sont effectivement prélevés. */
+    public const APPLIES_TO = ['job', 'travel', 'diagnostic', 'recharge', 'withdrawal'];
+
+    /** Barème en vigueur, pour annoncer les frais avant l'opération. @return array{rate: float, fixed: float} */
+    public function rule(string $appliesTo): array
+    {
+        $fees = PlatformFee::where('active', true)->where('applies_to', $appliesTo)->get()->groupBy('fee_type');
+
+        return [
+            'rate' => (float) ($fees->get('percentage')?->sum('value') ?? 0),
+            'fixed' => (float) ($fees->get('fixed')?->sum('value') ?? 0),
+        ];
+    }
+
     /** Frais applicables à un montant ; jamais supérieurs au montant (net du bénéficiaire ≥ 0). */
     public function forAmount(float $amount, string $appliesTo = 'job'): float
     {

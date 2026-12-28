@@ -58,7 +58,9 @@ verifier_prealables() {
     if [ "${PAIEMENT_SIMULE:-false}" = true ]; then
         vert "  paiements SIMULÉS — aucun débit réel, aucun appel à NotchPay"
     else
-        for nom in NOTCHPAY_PRIVATE_KEY NOTCHPAY_HASH_KEY; do
+        local cles=(NOTCHPAY_PRIVATE_KEY NOTCHPAY_HASH_KEY)
+        [ "${PAIEMENT_FOURNISSEUR:-notchpay}" = fapshi ] && cles=(FAPSHI_API_USER FAPSHI_API_KEY FAPSHI_WEBHOOK_SECRET)
+        for nom in "${cles[@]}"; do
             [ -n "${!nom:-}" ] || manquantes+=("$nom")
         done
     fi

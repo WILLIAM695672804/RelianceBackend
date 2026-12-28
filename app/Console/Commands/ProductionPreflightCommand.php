@@ -78,6 +78,14 @@ class ProductionPreflightCommand extends Command
                 'PAIEMENT_SIMULE est actif sans PREPRODUCTION=true : aucun paiement ne serait réellement encaissé.'
             );
             $this->avertissements[] = 'Paiements SIMULÉS : aucun débit réel, aucun appel à NotchPay.';
+        } elseif (config('services.paiement.fournisseur') === 'fapshi') {
+            foreach (['api_user' => 'FAPSHI_API_USER', 'api_key' => 'FAPSHI_API_KEY', 'webhook_secret' => 'FAPSHI_WEBHOOK_SECRET'] as $cle => $nom) {
+                $this->exiger(!empty(config("services.fapshi.{$cle}")), "{$nom} est absente.");
+            }
+            $this->exiger(
+                !Str::contains((string) config('services.fapshi.base_url'), 'sandbox') || (bool) env('PREPRODUCTION', false),
+                'FAPSHI_BASE_URL désigne le bac à sable sans PREPRODUCTION=true : aucun paiement ne serait réellement encaissé.'
+            );
         } else {
             $this->exiger(!empty(config('services.notchpay.private_key')), 'NOTCHPAY_PRIVATE_KEY est absente.');
             $this->exiger(!empty(config('services.notchpay.hash_key')), 'NOTCHPAY_HASH_KEY est absente (webhooks refusés).');

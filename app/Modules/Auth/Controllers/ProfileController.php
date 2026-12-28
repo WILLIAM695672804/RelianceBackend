@@ -84,6 +84,7 @@ class ProfileController extends Controller
         $user->forceFill([
             'password' => Hash::make($request->new_password)
         ])->save();
+        app(\App\Modules\Auth\Services\TrustedDeviceService::class)->forgetAll($user);
 
         return response()->json([
             'message' => 'Mot de passe modifié avec succès.'

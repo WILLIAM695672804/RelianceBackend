@@ -10,10 +10,13 @@ use App\Modules\Finance\Resources\PaymentResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Modules\Finance\Services\WalletService;
-use App\Modules\Finance\Services\PaymentGateway\PaymentGatewayFactory;
+use App\Modules\Finance\Services\PaymentCollector;
+use Illuminate\Support\Facades\Log;
 
 class PaymentController extends Controller
 {
+    private const FAILED = 'Le paiement n\'a pas abouti. Vérifiez votre solde, puis réessayez.';
+
     /**
      * GET /v1/payments — List user's payments (as payer or payee).
      */
@@ -32,7 +35,7 @@ class PaymentController extends Controller
     /**
      * GET /v1/payments/{id} — Show a single payment.
      */
-    public function show(Request $request, string $id)
+    public function show(Request $request, string $id, PaymentCollector $collector)
     {
         $userId = $request->user()->id;
 
@@ -43,6 +46,15 @@ class PaymentController extends Controller
             })
             ->firstOrFail();
 
+        // L'application interroge cet état pendant l'attente : une notification perdue ne la bloque pas.
+        if (($payment->metadata['provider'] ?? null) === 'fapshi') {
+            try {
+                $payment = $collector->refresh($payment, 'gateway_callback');
+            } catch (\Throwable $e) {
+                Log::warning('État du paiement indisponible', ['payment_id' => $payment->id, 'erreur' => $e->getMessage()]);
+            }
+        }
+
         return new PaymentResource($payment);
     }
 
@@ -52,7 +64,7 @@ class PaymentController extends Controller
      * - virement bancaire : confirmation manuelle, réservée à l'administrateur ;
      * - MoMo / OM / carte : l'état est vérifié auprès de la passerelle, jamais déclaré par l'appelant.
      */
-    public function confirm(Request $request, string $id, WalletService $wallets)
+    public function confirm(Request $request, string $id, WalletService $wallets, PaymentCollector $collector)
     {
         $user = $request->user();
         $payment = Payment::findOrFail($id);
@@ -70,13 +82,16 @@ class PaymentController extends Controller
             }
         } else {
             try {
-                $status = PaymentGatewayFactory::make($payment->method)->checkStatus((string) $payment->external_ref);
+                $payment = $collector->refresh($payment, 'confirmation');
             } catch (\Throwable $e) {
                 return response()->json(['message' => 'Vérification auprès de la passerelle impossible.'], 502);
             }
-            if (!in_array($status['status'], ['SUCCESSFUL', 'SUCCESS', 'COMPLETED', 'COMPLETE'], true)) {
-                return response()->json(['message' => 'Paiement non encore confirmé par la passerelle.', 'status' => $status['status']], 202);
-            }
+
+            return match ($payment->status) {
+                'settled' => response()->json(['message' => 'Paiement confirmé', 'payment' => new PaymentResource($payment)]),
+                'failed' => response()->json(['message' => self::FAILED, 'status' => 'failed'], 422),
+                default => response()->json(['message' => 'Paiement non encore confirmé par la passerelle.', 'status' => 'PENDING'], 202),
+            };
         }
 
         $settled = $wallets->settleRecharge($payment->id, [], 'confirmation');

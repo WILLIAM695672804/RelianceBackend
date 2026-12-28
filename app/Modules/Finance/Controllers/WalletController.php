@@ -8,7 +8,8 @@ use App\Modules\Finance\Models\Payment;
 use App\Modules\Finance\Resources\WalletResource;
 use App\Modules\Finance\Resources\TransactionResource;
 use App\Modules\Finance\Requests\RechargeWalletRequest;
-use App\Modules\Finance\Services\PaymentGateway\PaymentGatewayFactory;
+use App\Modules\Finance\Services\PaymentCollector;
+use App\Modules\Finance\Services\PlatformFeeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,55 +39,29 @@ class WalletController extends Controller
     /**
      * POST /v1/wallet/recharge — Initiate a wallet recharge (creates pending payment).
      */
-    public function recharge(RechargeWalletRequest $request)
+    public function recharge(RechargeWalletRequest $request, PaymentCollector $collector)
     {
-        return DB::transaction(function () use ($request) {
-            $user = $request->user();
-            $wallet = Wallet::xaf()->where('user_id', $user->id)->lockForUpdate()->firstOrFail();
+        $result = $collector->start($request->user(), $request->method, (int) $request->amount, $request->phone_number, [
+            ...$this->fees((float) $request->amount, 'recharge'),
+            'type' => 'wallet_recharge',
+        ], 'Recharge Reliance');
+        $payment = $result['payment'];
 
-            $payment = Payment::create([
-                'payer_id' => $user->id,
-                'payee_id' => null,
-                'method' => $request->method,
-                'amount' => $request->amount,
-                'currency' => $wallet->currency,
-                'status' => 'pending',
-                'metadata' => [
-                    'type' => 'wallet_recharge',
-                    'phone_number' => $request->phone_number ?? null,
-                ],
-            ]);
-
-            // Déclenche réellement le paiement auprès de la passerelle (NotchPay).
-            $gateway = PaymentGatewayFactory::make($request->method);
-            $result = $gateway->initiate(
-                (float) $request->amount,
-                $wallet->currency,
-                (string) ($request->phone_number ?? ''),
-                ['payment_id' => $payment->id, 'description' => 'Recharge wallet Reliance']
-            );
-
-            $payment->update([
-                'external_ref' => $result['external_ref'],
-                'status' => $result['success'] ? 'pending' : 'failed',
-            ]);
-
-            if (!$result['success']) {
-                return response()->json([
-                    'message' => 'Échec de l\'initiation du paiement',
-                    'payment_id' => $payment->id,
-                    'status' => 'failed',
-                ], 422);
-            }
-
+        if ($payment->status === 'failed') {
             return response()->json([
-                'message' => 'Paiement initié',
+                'message' => $result['message'] ?? 'Échec de l\'initiation du paiement',
                 'payment_id' => $payment->id,
-                'external_ref' => $result['external_ref'],
-                'status' => 'pending',
-                'instructions' => $result['raw']['instructions'] ?? null,
-            ]);
-        });
+                'status' => 'failed',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Paiement initié',
+            'payment_id' => $payment->id,
+            'external_ref' => $payment->external_ref,
+            'status' => $payment->status,
+            'instructions' => $result['instructions'],
+        ]);
     }
 
     /**
@@ -129,6 +104,7 @@ class WalletController extends Controller
                 'currency' => $wallet->currency,
                 'status' => 'pending',
                 'metadata' => [
+                    ...$this->fees((float) $request->amount, 'withdrawal'),
                     'type' => 'withdrawal',
                     'phone_number' => $request->phone_number ?? null,
                 ],
@@ -139,5 +115,15 @@ class WalletController extends Controller
                 'payment_id' => $payment->id,
             ]);
         });
+    }
+
+    /** Frais figés à la demande : une révision ultérieure du barème ne modifie pas une opération en cours. */
+    private function fees(float $amount, string $appliesTo): array
+    {
+        // Franc CFA sans décimales : les opérateurs refusent les montants fractionnaires.
+        $fees = round(app(PlatformFeeService::class)->forAmount($amount, $appliesTo));
+        abort_if($fees >= $amount, 422, 'Ce montant ne couvre pas les frais de l\'opération.');
+
+        return ['fees' => $fees, 'net_amount' => $amount - $fees];
     }
 }

@@ -13,6 +13,8 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         $schedule->command('proposals:expire')->everyMinute();
+        // Paiements dont la notification s'est perdue
+        $schedule->command('paiements:rapprocher')->everyMinute()->withoutOverlapping(5);
         // Absences aux rendez-vous confirmés (pénalités SLA automatiques)
         $schedule->command('sla:detect-no-shows')->everyTenMinutes();
         // Calibrage quotidien du prix suggéré sur les prix réellement acceptés

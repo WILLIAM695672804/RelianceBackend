@@ -50,6 +50,7 @@ class AuthorizationMatrixTest extends TestCase
         'GET api/v1/users/{userId}/following',
         'GET api/v1/users/{userId}/posts',
         'POST api/v1/webhooks/notchpay',
+        'POST api/v1/webhooks/fapshi',
     ];
 
     protected function setUp(): void

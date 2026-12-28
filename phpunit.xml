@@ -25,6 +25,8 @@
         <env name="DB_DATABASE" value="reliance_test"/>
         <!-- <env name="DB_DATABASE" value=":memory:"/> -->
         <env name="MAIL_MAILER" value="array"/>
+        <env name="PAIEMENT_FOURNISSEUR" value="notchpay"/>
+        <env name="PAIEMENT_SIMULE" value="false"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

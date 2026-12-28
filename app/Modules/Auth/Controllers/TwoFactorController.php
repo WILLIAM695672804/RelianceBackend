@@ -3,6 +3,7 @@
 namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auth\Services\TrustedDeviceService;
 use Illuminate\Http\Request;
 use PragmaRX\Google2FA\Google2FA;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -54,7 +55,7 @@ class TwoFactorController extends Controller
     /**
      * Confirme et active la 2FA via le premier code
      */
-    public function enable(Request $request)
+    public function enable(Request $request, TrustedDeviceService $devices)
     {
         $request->validate(['code' => 'required|string']);
         $user = $request->user();
@@ -75,7 +76,10 @@ class TwoFactorController extends Controller
         if ($valid) {
             // Activer
             $user->forceFill(['two_factor_enabled' => true])->save();
-            return response()->json(['message' => '2FA activée avec succès.']);
+            // L'appareil qui vient de saisir le code n'a pas à le redonner à la prochaine connexion.
+            $token = $devices->trust($user, $request);
+
+            return response()->json(['message' => '2FA activée avec succès.', ...TrustedDeviceService::payload($request, $token)]);
         }
 
         return response()->json(['message' => 'Code invalide.'], 400);
@@ -84,7 +88,7 @@ class TwoFactorController extends Controller
     /**
      * Désactiver la 2FA
      */
-    public function disable(Request $request)
+    public function disable(Request $request, TrustedDeviceService $devices)
     {
         $request->validate(['code' => 'required|string']);
         $user = $request->user();
@@ -101,6 +105,7 @@ class TwoFactorController extends Controller
                 'two_factor_enabled' => false,
                 'two_factor_secret' => null
             ])->save();
+            $devices->forgetAll($user);
             
             return response()->json(['message' => '2FA a été désactivée.']);
         }

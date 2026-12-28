@@ -4,12 +4,10 @@ namespace App\Modules\Finance\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\ExchangeRate;
-use App\Modules\Finance\Models\Wallet;
-use App\Modules\Finance\Models\Payment;
 use App\Modules\Finance\Services\PaymentGateway\PaymentGatewayFactory;
+use App\Modules\Finance\Services\PaymentCollector;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CreditController extends Controller
 {
@@ -27,12 +25,12 @@ class CreditController extends Controller
      * Le montant en devise étrangère est converti en XAF, puis encaissé via NotchPay.
      * Le wallet n'est crédité qu'à la confirmation du webhook (aucun crédit gratuit).
      */
-    public function purchase(Request $request)
+    public function purchase(Request $request, PaymentCollector $collector)
     {
         $request->validate([
             'amount' => 'required|numeric|min:1',
             'from_currency' => 'required|string|max:3',
-            'method' => 'required|in:card,bank_transfer,momo,om',
+            'method' => ['required', Rule::in(PaymentGatewayFactory::methods())],
             'phone_number' => 'required_if:method,momo,om|string',
         ]);
 
@@ -44,60 +42,31 @@ class CreditController extends Controller
         // XAF est une devise sans décimales : NotchPay rejette tout montant fractionnaire.
         $creditAmount = (float) round($request->amount * $rate->rate);
 
-        return DB::transaction(function () use ($request, $rate, $creditAmount) {
-            // Garantit l'existence du wallet (crédité plus tard par le webhook).
-            Wallet::firstOrCreate(
-                ['user_id' => $request->user()->id, 'currency' => 'XAF'],
-                ['id' => (string) Str::uuid(), 'balance' => 0]
-            );
+        // Le portefeuille n'est crédité qu'une fois le paiement confirmé par le prestataire.
+        $result = $collector->start($request->user(), $request->method, (int) $creditAmount, $request->phone_number, [
+            'type' => 'credit_purchase',
+            'from_currency' => $request->from_currency,
+            'original_amount' => (float) $request->amount,
+            'rate' => $rate->rate,
+        ], 'Achat de credits Reliance');
+        $payment = $result['payment'];
 
-            // Paiement EN ATTENTE : aucun crédit tant que la passerelle n'a pas confirmé.
-            $payment = Payment::create([
-                'payer_id' => $request->user()->id,
-                'payee_id' => null,
-                'method'   => $request->method,
-                'amount'   => $creditAmount,
-                'currency' => 'XAF',
-                'status'   => 'pending',
-                'metadata' => [
-                    'type' => 'credit_purchase',
-                    'from_currency' => $request->from_currency,
-                    'original_amount' => (float) $request->amount,
-                    'rate' => $rate->rate,
-                    'phone_number' => $request->phone_number ?? null,
-                ],
-            ]);
-
-            $gateway = PaymentGatewayFactory::make($request->method);
-            $result = $gateway->initiate(
-                (float) $creditAmount,
-                'XAF',
-                (string) ($request->phone_number ?? ''),
-                ['payment_id' => $payment->id, 'description' => 'Achat de crédits Reliance']
-            );
-
-            $payment->update([
-                'external_ref' => $result['external_ref'],
-                'status' => $result['success'] ? 'pending' : 'failed',
-            ]);
-
-            if (!$result['success']) {
-                return response()->json([
-                    'message' => 'Échec de l\'initiation du paiement',
-                    'payment_id' => $payment->id,
-                    'status' => 'failed',
-                ], 422);
-            }
-
+        if ($payment->status === 'failed') {
             return response()->json([
-                'message' => 'Paiement initié — crédits ajoutés après confirmation',
+                'message' => $result['message'] ?? 'Échec de l\'initiation du paiement',
                 'payment_id' => $payment->id,
-                'credit_amount' => $creditAmount,
-                'rate_used' => $rate->rate,
-                'status' => 'pending',
-                'instructions' => $result['raw']['instructions'] ?? null,
-            ]);
-        });
+                'status' => 'failed',
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Paiement initié — crédits ajoutés après confirmation',
+            'payment_id' => $payment->id,
+            'credit_amount' => $creditAmount,
+            'rate_used' => $rate->rate,
+            'status' => $payment->status,
+            'instructions' => $result['instructions'],
+        ]);
     }
 
     // ── Admin endpoints ──────────────────────────────────────

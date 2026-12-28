@@ -103,6 +103,8 @@ class SocialAuthController extends Controller
             // Nécessaire à la création d'un compte ; absent, l'application le demande.
             'role' => 'nullable|in:client,technicien,agence',
             'two_factor_code' => 'nullable|string',
+            'device_token' => 'nullable|string',
+            'wants_device_token' => 'sometimes|boolean',
         ]);
         $key = $this->key('code', $data['code']);
 
@@ -142,10 +144,15 @@ class SocialAuthController extends Controller
             $user = $this->accounts->create($provider, $identity, $data['role']);
             $created = true;
         } else {
-            if ($user->two_factor_enabled && !$this->validTotp($user, $data['two_factor_code'] ?? null)) {
+            $devices = app(\App\Modules\Auth\Services\TrustedDeviceService::class);
+            $known = !$user->two_factor_enabled || $devices->recognizes($user, $request);
+            if (!$known && !$this->validTotp($user, $data['two_factor_code'] ?? null)) {
                 return empty($data['two_factor_code'])
                     ? response()->json(['message' => 'Code 2FA requis', 'requires_2fa' => true], 403)
                     : response()->json(['message' => 'Code 2FA invalide'], 401);
+            }
+            if (!$known) {
+                $deviceToken = $devices->trust($user, $request);
             }
             $this->accounts->link($user, $provider, $identity);
         }
@@ -166,6 +173,7 @@ class SocialAuthController extends Controller
             'user' => $user,
             'created' => $created,
             'requires_2fa_setup' => RequireTwoFactorForClients::doitActiver($user),
+            ...\App\Modules\Auth\Services\TrustedDeviceService::payload($request, $deviceToken ?? null),
         ], $created ? 201 : 200);
     }
 

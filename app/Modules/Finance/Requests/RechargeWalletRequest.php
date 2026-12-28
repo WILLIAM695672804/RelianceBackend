@@ -2,6 +2,8 @@
 
 namespace App\Modules\Finance\Requests;
 
+use App\Modules\Finance\Services\PaymentGateway\PaymentGatewayFactory;
+use Illuminate\Validation\Rule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RechargeWalletRequest extends FormRequest
@@ -13,7 +15,7 @@ class RechargeWalletRequest extends FormRequest
         return [
             // XAF sans décimales : NotchPay rejette les montants fractionnaires.
             'amount' => 'required|integer|min:100',
-            'method' => 'required|in:card,bank_transfer,momo,om',
+            'method' => ['required', Rule::in(PaymentGatewayFactory::methods())],
             'phone_number' => 'required_if:method,momo,om|string',
         ];
     }

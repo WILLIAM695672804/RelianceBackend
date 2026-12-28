@@ -39,6 +39,16 @@ return [
         'delai_secondes' => env('PAIEMENT_SIMULE_DELAI_S', 5),
     ],
 
+    // Prestataire d'encaissement mobile : notchpay ou fapshi. Sans effet si PAIEMENT_SIMULE est actif.
+    'paiement' => ['fournisseur' => env('PAIEMENT_FOURNISSEUR', 'notchpay')],
+
+    'fapshi' => [
+        'base_url' => env('FAPSHI_BASE_URL', 'https://sandbox.fapshi.com'),
+        'api_user' => env('FAPSHI_API_USER'),
+        'api_key' => env('FAPSHI_API_KEY'),
+        'webhook_secret' => env('FAPSHI_WEBHOOK_SECRET'), // en-tête x-wh-secret des notifications
+    ],
+
     'notchpay' => [
         'base_url' => env('NOTCHPAY_BASE_URL', 'https://api.notchpay.co'),
         'public_key' => env('NOTCHPAY_PUBLIC_KEY'),
