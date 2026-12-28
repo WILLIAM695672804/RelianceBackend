@@ -18,6 +18,7 @@
         "owen-it/laravel-auditing": "^14.0",
         "pragmarx/google2fa-laravel": "^3.0",
         "pusher/pusher-php-server": "^7.2",
+        "sentry/sentry-laravel": "^4.32",
         "spatie/laravel-permission": "^6.24"
     },
     "require-dev": {

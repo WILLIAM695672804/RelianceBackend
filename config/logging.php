@@ -54,7 +54,7 @@ return [
     'channels' => [
         'stack' => [
             'driver' => 'stack',
-            'channels' => ['single'],
+            'channels' => env('SENTRY_LARAVEL_DSN') ? ['single', 'sentry_logs'] : ['single'],
             'ignore_exceptions' => false,
         ],
 

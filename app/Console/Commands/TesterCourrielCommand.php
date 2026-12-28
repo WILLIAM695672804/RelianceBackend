@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -34,11 +35,14 @@ class TesterCourrielCommand extends Command
         $this->newLine();
 
         try {
-            Mail::raw(
-                "Essai des réglages SMTP de Reliance.\n\n"
-                . "Si vous lisez ce message, l'application peut envoyer les courriels de\n"
-                . "vérification d'adresse et de réinitialisation de mot de passe.\n\n"
-                . 'Émis le ' . now()->format('d/m/Y à H:i') . '.',
+            $courriel = (new MailMessage)
+                ->greeting('Bonjour,')
+                ->line("Si vous lisez ce message, l'application peut envoyer les courriels de vérification d'adresse et de réinitialisation de mot de passe.")
+                ->line('Émis le ' . now()->format('d/m/Y à H:i') . '.')
+                ->salutation('L\'équipe Reliance');
+            Mail::send(
+                ['emails.message', 'emails.message-texte'],
+                ['rubrique' => 'Essai', 'titre' => 'Les réglages SMTP fonctionnent'] + $courriel->toArray(),
                 fn ($message) => $message->to($adresse)->subject('Reliance — essai SMTP')
             );
         } catch (\Throwable $e) {

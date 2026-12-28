@@ -18,15 +18,16 @@ class NotificationParCourriel extends Notification
     use CourrielReliance;
 
     /**
-     * Par type : phrase d'introduction facultative, libellé du bouton, chemin dans l'espace du
+     * Par type : rubrique, phrase d'introduction facultative, libellé du bouton, chemin dans l'espace du
      * destinataire. Le corps de la notification est repris tel quel après l'introduction.
      */
     private const TYPES = [
-        'proposal' => [null, 'Voir la proposition', '/radar'],
-        'proposal_accepted' => [null, 'Suivre mon intervention', '/suivi'],
-        'proposal_refused' => [null, 'Choisir un autre professionnel', '/dashboard'],
-        'quote_received' => [null, 'Consulter le devis', '/suivi'],
+        'proposal' => ['Nouvelle demande', null, 'Voir la proposition', '/radar'],
+        'proposal_accepted' => ['Votre intervention', null, 'Suivre mon intervention', '/suivi'],
+        'proposal_refused' => ['Votre demande', null, 'Choisir un autre professionnel', '/dashboard'],
+        'quote_received' => ['Devis', null, 'Consulter le devis', '/suivi'],
         'technician_rejected' => [
+            'Votre candidature',
             'Après examen, votre candidature de technicien n\'a pas été retenue pour le moment. Motif indiqué par notre équipe :',
             'Consulter mon dossier',
             '/verification',
@@ -48,10 +49,10 @@ class NotificationParCourriel extends Notification
 
     public function toMail($notifiable): MailMessage
     {
-        [$introduction, $bouton, $chemin] = self::TYPES[$this->donnees['type'] ?? ''] ?? [null, 'Ouvrir Reliance', '/notifications'];
+        [$rubrique, $introduction, $bouton, $chemin] = self::TYPES[$this->donnees['type'] ?? ''] ?? ['Votre compte', null, 'Ouvrir Reliance', '/notifications'];
         $espace = $this->espace($notifiable);
 
-        $message = $this->courriel($notifiable)->subject($this->titre . ' — Reliance');
+        $message = $this->courriel($notifiable, $rubrique, $this->titre)->subject($this->titre . ' — Reliance');
         if ($introduction) {
             $message->line($introduction);
         }

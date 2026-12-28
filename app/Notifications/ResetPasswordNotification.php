@@ -24,7 +24,7 @@ class ResetPasswordNotification extends ResetPassword
     {
         $minutes = (int) Config::get('auth.passwords.' . Config::get('auth.defaults.passwords') . '.expire', 60);
 
-        return $this->courriel($notifiable)
+        return $this->courriel($notifiable, 'Sécurité du compte', 'Choisissez un nouveau mot de passe')
             ->subject('Réinitialisation de votre mot de passe Reliance')
             ->line('Vous avez demandé à réinitialiser le mot de passe de votre compte Reliance.')
             ->action('Choisir un nouveau mot de passe', $this->resetUrl($notifiable))

@@ -26,7 +26,7 @@ class VerifyEmailNotification extends VerifyEmail
     {
         $minutes = (int) Config::get('auth.verification.expire', 60);
 
-        return $this->courriel($notifiable)
+        return $this->courriel($notifiable, 'Bienvenue', 'Confirmez votre adresse e-mail')
             ->subject('Confirmez votre adresse e-mail sur Reliance')
             ->line('Merci de vous être inscrit sur Reliance. Pour activer votre compte, confirmez votre adresse e-mail.')
             ->action('Confirmer mon adresse', $this->verificationUrl($notifiable))

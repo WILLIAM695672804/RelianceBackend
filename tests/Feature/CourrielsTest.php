@@ -131,4 +131,25 @@ class CourrielsTest extends TestCase
 
         $this->assertSame('https://app.reliance.example/espace-client/suivi', $message->actionUrl);
     }
+
+    public function test_les_courriels_portent_le_logo_et_les_couleurs_de_l_application(): void
+    {
+        $tech = $this->makeUser('technicien', ['name' => 'Serge Mbarga']);
+        $transport = app('mailer')->getSymfonyTransport();
+
+        $tech->notify(new NotificationParCourriel('Nouvelle proposition', 'Fuite <script>alert(1)</script>', ['type' => 'proposal']));
+        $this->artisan('reliance:tester-courriel', ['adresse' => 'essai@reliance.example'])->assertSuccessful();
+
+        $this->assertCount(2, $transport->messages());
+        foreach ($transport->messages() as $envoi) {
+            $message = $envoi->getOriginalMessage();
+            $this->assertStringContainsString('#2b2a36', $message->getHtmlBody());
+            $this->assertStringContainsString('src="cid:', $message->getHtmlBody());
+            $this->assertCount(1, $message->getAttachments());
+            $this->assertStringNotContainsString('<script>', $message->getHtmlBody());
+        }
+        $texte = $transport->messages()[0]->getOriginalMessage()->getTextBody();
+        $this->assertStringContainsString('Bonjour Serge,', $texte);
+        $this->assertStringContainsString('https://app.reliance.example/technicien/radar', $texte);
+    }
 }
