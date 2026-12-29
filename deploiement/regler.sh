@@ -250,6 +250,11 @@ APP_KEY=$(engendrer APP_KEY 'printf "base64:%s" "$(openssl rand -base64 32)"')
     echo "SMS_SENDER=Reliance"
     echo "EXPO_PUSH_URL=https://exp.host/--/api/v2/push/send"
     echo
+    # Déposées par deposer-cles.sh, conservées telles quelles.
+    for cle in FCM_CREDENTIALS SENTRY_LARAVEL_DSN SENTRY_ENVIRONMENT SENTRY_TRACES_SAMPLE_RATE; do
+        echo "$cle=$(lire_ancien "$cle")"
+    done
+    echo
     echo "REQUIRE_2FA_CLIENTS=true"
     echo "SSE_MAX_SECONDS=300"
     echo "ADMIN_EMAIL=$ADMIN_EMAIL"
@@ -268,7 +273,7 @@ else
     exit 1
 fi
 
-sed -E 's/^(APP_KEY|DB_PASSWORD|PUSHER_APP_SECRET|MAIL_PASSWORD|NOTCHPAY_PRIVATE_KEY|NOTCHPAY_HASH_KEY|ADMIN_PASSWORD)=.*/\1=…/' .env | sed 's/^/  /'
+sed -E 's/^(APP_KEY|DB_PASSWORD|FCM_CREDENTIALS|SENTRY_LARAVEL_DSN|PUSHER_APP_SECRET|MAIL_PASSWORD|NOTCHPAY_PRIVATE_KEY|NOTCHPAY_HASH_KEY|ADMIN_PASSWORD)=.*/\1=…/' .env | sed 's/^/  /'
 
 titre "Fichier .env écrit (droits 600)"
 echo "  Étape suivante :  bash deploiement/deployer.sh"

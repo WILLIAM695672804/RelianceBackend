@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publie la branche main locale sur le VPS, depuis le poste de développement.
+# Publie sur le VPS les branches locales main (serveur) et devFrontend (site), depuis le poste.
 #
 #   bash deploiement/publier.sh               code, sauvegarde, OSRM, déploiement, contrôles
 #   bash deploiement/publier.sh --sans-osrm   sans le moteur d'itinéraires
@@ -44,6 +44,8 @@ cd ~/reliance/RelianceBackend
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { git status -s >&2; echo "Modifications locales sur le serveur : rien n'a été changé." >&2; exit 1; }
 memoire=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
 disque=$(df -Pm "$HOME" | awk 'NR==2{print $4}')
+[ "$(git -C ../RelianceFrontend branch --show-current)" = devFrontend ] || { echo "Le site du serveur n'est pas sur devFrontend." >&2; exit 1; }
+[ -z "$(git -C ../RelianceFrontend status --porcelain --untracked-files=no)" ] || { git -C ../RelianceFrontend status -s >&2; echo "Site modifié sur le serveur : rien n'a été changé." >&2; exit 1; }
 echo "  version $(git log -1 --format=%h), mémoire disponible $memoire Mio, disque libre $disque Mio"
 [ "$disque" -ge 4000 ] || { echo "Moins de 4 Go libres : rien n'a été changé." >&2; exit 1; }
 if [ "$AVEC_OSRM" = 1 ] && [ "$memoire" -lt 800 ] && [ -z "$(docker ps -q --filter name=reliance-osrm)" ]; then
@@ -90,6 +92,10 @@ titre "Code"
 git bundle create -q "$TMP/main.bundle" main
 distant 'cat > /tmp/reliance-main.bundle' < "$TMP/main.bundle"
 distant 'cd ~/reliance/RelianceBackend && git fetch -q /tmp/reliance-main.bundle main && git merge --ff-only -q FETCH_HEAD && rm /tmp/reliance-main.bundle && git log -1 --format="  %h %s"'
+
+git -C ../RelianceFrontend bundle create -q "$TMP/site.bundle" devFrontend
+distant 'cat > /tmp/reliance-site.bundle' < "$TMP/site.bundle"
+distant 'cd ~/reliance/RelianceFrontend && git fetch -q /tmp/reliance-site.bundle devFrontend && git merge --ff-only -q FETCH_HEAD && rm /tmp/reliance-site.bundle && git log -1 --format="  site : %h %s"'
 
 titre "Déploiement"
 distant 'cd ~/reliance/RelianceBackend && bash deploiement/deployer.sh' </dev/null
