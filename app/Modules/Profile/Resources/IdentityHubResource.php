@@ -39,6 +39,7 @@ class IdentityHubResource extends JsonResource
             'bio' => $bio,
             'competences' => $competences,
             'kyc_approved' => $this->hasApprovedKyc(),
+            'agency' => $this->agencyMention(),
 
             'skills' => $this->skills->map(fn($skill) => [
                 'id' => $skill->id,

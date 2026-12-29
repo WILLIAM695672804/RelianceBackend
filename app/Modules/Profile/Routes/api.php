@@ -6,6 +6,7 @@ use App\Modules\Profile\Controllers\TechnicianProfileController;
 use App\Modules\Profile\Controllers\TechnicianSkillController;
 use App\Modules\Profile\Controllers\AgencyController;
 use App\Modules\Profile\Controllers\AgencyMemberController;
+use App\Modules\Profile\Controllers\AgencyInvitationController;
 
 Route::get('/skills', [SkillController::class, 'index']);
 Route::get('/technicians', [\App\Modules\Profile\Controllers\TechnicianSearchController::class, 'index']);
@@ -37,7 +38,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('agencies/{id}', [AgencyController::class, 'show']);
     Route::put('agencies/{id}', [AgencyController::class, 'update']);
     Route::get('agencies/{id}/members', [AgencyMemberController::class, 'index']);
-    Route::post('agencies/{id}/members', [AgencyMemberController::class, 'store']);
+    // Conservée pour les applications déjà installées : l'ajout passe lui aussi par une invitation.
+    Route::post('agencies/{id}/members', [AgencyInvitationController::class, 'store'])->middleware('throttle:30,60');
     Route::delete('agencies/{id}/members/{userId}', [AgencyMemberController::class, 'destroy']);
     Route::get('my-agency', [AgencyController::class, 'myAgency']);
+    Route::post('my-agency/leave', [AgencyInvitationController::class, 'leave']);
+    Route::put('admin/agencies/{id}/validation', [AgencyController::class, 'validation'])->middleware('role:admin');
+
+    // ── Invitations d'agence ─────────────────────────────────
+    Route::get('agencies/{id}/invitations', [AgencyInvitationController::class, 'index']);
+    Route::post('agencies/{id}/invitations', [AgencyInvitationController::class, 'store'])->middleware('throttle:30,60');
+    Route::delete('agencies/{id}/invitations/{invitationId}', [AgencyInvitationController::class, 'destroy']);
+    Route::prefix('agency-invitations')->middleware('role:technicien')->group(function () {
+        Route::get('/', [AgencyInvitationController::class, 'mine']);
+        Route::post('/{id}/accept', [AgencyInvitationController::class, 'accept']);
+        Route::post('/{id}/decline', [AgencyInvitationController::class, 'decline']);
+    });
 });

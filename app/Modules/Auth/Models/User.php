@@ -131,6 +131,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(\App\Modules\Profile\Models\AgencyMembership::class);
     }
 
+    /** Agence affichée à côté du nom d'un technicien ; `null` si indépendant ou si elle n'est pas validée. */
+    public function agencyMention(): ?array
+    {
+        return $this->agencyMemberships->map->agency->first(fn ($agency) => $agency?->validated_at !== null)?->only(['id', 'name']);
+    }
+
     public function wallet()
     {
         // Portefeuille principal (XAF) ; les autres devises : voir wallets().

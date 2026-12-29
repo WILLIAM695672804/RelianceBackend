@@ -94,6 +94,7 @@ class MatchingService
                 'rating'      => (float) $s['technician']->rating,
                 'num_reviews' => (int) $s['technician']->num_reviews,
                 'verified'    => (bool) $s['technician']->verified,
+                'agency'      => $s['technician']->agencyMention(),
                 'distance_km' => round($s['technician']->distance_km, 1),
                 'match_score' => round($s['total'] * 100),
                 'scores'      => $s['scores'],
@@ -123,7 +124,7 @@ class MatchingService
         $query = User::role('technicien')
             ->where('verified', true)
             ->where('is_active', true)
-            ->with(['skills', 'badges'])
+            ->with(['skills', 'badges', 'agencyMemberships.agency'])
             ->whereHas('locations', function ($q) use ($lng, $lat, $radiusMeters) {
                 // Zone d'intervention : le client doit se trouver dans le rayon déclaré par le
                 // technicien (50 km par défaut), borné par le rayon maximal de la plateforme.

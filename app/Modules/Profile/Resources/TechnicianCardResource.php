@@ -22,6 +22,7 @@ class TechnicianCardResource extends JsonResource
             'num_reviews' => (int) $this->num_reviews,
             'bio' => $meta['bio'] ?? '',
             'kyc_approved' => $this->hasApprovedKyc(),
+            'agency' => $this->agencyMention(),
             'skills' => $this->skills->map(fn($skill) => [
                 'id' => $skill->id,
                 'name' => $skill->name,

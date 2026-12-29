@@ -100,8 +100,7 @@ class AgencyTest extends TestCase
     {
         $agency = $this->agency();
         $technicien = $this->makeUser('technicien');
-        $this->as($this->owner)->postJson("/api/v1/agencies/{$agency->id}/members", ['user_id' => $technicien->id])->assertCreated()
-            ->assertJsonMissingPath('data.user.email');
+        AgencyMembership::create(['agency_id' => $agency->id, 'user_id' => $technicien->id, 'role' => 'member']);
 
         foreach ([$this->makeUser('client'), $this->makeUser('technicien'), $this->makeUser('agence')] as $etranger) {
             $this->as($etranger)->getJson("/api/v1/agencies/{$agency->id}")->assertForbidden();
@@ -118,7 +117,7 @@ class AgencyTest extends TestCase
         $this->as($this->makeUser('admin'))->getJson('/api/v1/agencies')->assertOk()->assertJsonPath('total', 1);
     }
 
-    public function test_seul_un_technicien_actif_peut_etre_rattache(): void
+    public function test_seul_un_technicien_actif_peut_etre_invite(): void
     {
         $agency = $this->agency();
         foreach ([$this->makeUser('client'), $this->makeUser('agence'), $this->makeUser('technicien', ['is_active' => false])] as $refuse) {
@@ -132,7 +131,7 @@ class AgencyTest extends TestCase
     {
         $agency = $this->agency();
         $delegue = $this->makeUser('technicien');
-        $this->as($this->owner)->postJson("/api/v1/agencies/{$agency->id}/members", ['user_id' => $delegue->id, 'role' => 'admin'])->assertCreated();
+        AgencyMembership::create(['agency_id' => $agency->id, 'user_id' => $delegue->id, 'role' => 'admin']);
 
         $this->as($delegue)->deleteJson("/api/v1/agencies/{$agency->id}/members/{$this->owner->id}")->assertStatus(422);
         $this->as($this->owner)->deleteJson("/api/v1/agencies/{$agency->id}/members/{$delegue->id}")->assertOk();

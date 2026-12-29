@@ -24,7 +24,7 @@ class TechnicianSearchController extends Controller
         $query = User::role('technicien')
             ->where('verified', true)
             ->where('is_active', true)
-            ->with(['skills', 'locations']);
+            ->with(['skills', 'locations', 'agencyMemberships.agency']);
 
         // Filter by skill slug
         if ($request->filled('skill')) {

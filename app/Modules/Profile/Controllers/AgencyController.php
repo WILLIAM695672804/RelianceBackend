@@ -64,7 +64,12 @@ class AgencyController extends Controller
         $data = $request->validate(['name' => 'sometimes|required|string|max:255'] + $this->rules());
 
         DB::transaction(function () use ($agency, $data, $request) {
-            $agency->update($this->attributes($data));
+            $agency->fill($this->attributes($data));
+            // Le nom présenté aux clients est celui que l'administrateur a validé.
+            if ($agency->isDirty('name')) {
+                $agency->validated_at = null;
+            }
+            $agency->save();
             $this->syncAccount($request->user(), $agency);
         });
 
@@ -83,6 +88,18 @@ class AgencyController extends Controller
         }
 
         return response()->json(['data' => Agency::with(['members' => $this->identity(...)])->find($membership->agency_id)]);
+    }
+
+    /**
+     * PUT /v1/admin/agencies/{id}/validation — Seule une agence validée est présentée aux clients.
+     */
+    public function validation(Request $request, string $id)
+    {
+        $validated = $request->validate(['validated' => 'required|boolean'])['validated'];
+        $agency = Agency::findOrFail($id);
+        $agency->forceFill(['validated_at' => $validated ? ($agency->validated_at ?? now()) : null])->save();
+
+        return response()->json(['message' => $validated ? 'Agence validée' : 'Validation retirée', 'data' => $agency]);
     }
 
     private function rules(): array

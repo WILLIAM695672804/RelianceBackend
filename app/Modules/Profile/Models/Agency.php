@@ -24,6 +24,8 @@ class Agency extends Model
         'address',
     ];
 
+    protected $casts = ['validated_at' => 'datetime'];
+
     protected static function booted()
     {
         static::creating(function ($agency) {

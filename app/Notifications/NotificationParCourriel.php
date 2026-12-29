@@ -27,6 +27,11 @@ class NotificationParCourriel extends Notification
         'proposal_refused' => ['Votre demande', null, 'Choisir un autre professionnel', '/dashboard'],
         'quote_received' => ['Devis', null, 'Consulter le devis', '/suivi'],
         'kyc_status' => ['Vérification d’identité', null, 'Voir ma vérification', '/verification'],
+        'agency_invitation' => ['Invitation', null, 'Répondre à l\'invitation', '/mon-agence'],
+        'agency_member_removed' => ['Votre agence', null, 'Ouvrir mon espace', '/mon-agence'],
+        'agency_invitation_accepted' => ['Votre équipe', null, 'Voir mon équipe', '/membres'],
+        'agency_invitation_declined' => ['Votre équipe', null, 'Voir mon équipe', '/membres'],
+        'agency_member_left' => ['Votre équipe', null, 'Voir mon équipe', '/membres'],
         'technician_rejected' => [
             'Votre candidature',
             'Après examen, votre candidature de technicien n\'a pas été retenue pour le moment. Motif indiqué par notre équipe :',
