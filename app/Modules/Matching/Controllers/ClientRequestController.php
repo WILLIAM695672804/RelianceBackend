@@ -142,6 +142,7 @@ class ClientRequestController extends Controller
 
         if ($job) {
             event(new \App\Events\JobStatusChanged($job->fresh()));
+            app(\App\Modules\Operations\Services\LiveTrackingService::class)->statusChanged($job->fresh());
         }
         $technicianId = $clientRequest->proposals()->where('status', 'accepted')->value('technician_id');
         if ($technicianId) {

@@ -28,7 +28,7 @@ class NotificationService
             ->pluck('enabled', 'channel');
 
         if (in_array('push', $channels) && ($settings['push'] ?? true)) {
-            $this->sendPush($userId, $title, $body, $payload);
+            $this->sendPush($userId, $title, $body, $payload + ['notification_id' => $notification->id]);
         }
 
         if (in_array('email', $channels) && ($settings['email'] ?? true)) {
@@ -43,11 +43,20 @@ class NotificationService
     }
 
     /**
-     * Notification push : jetons Expo (application mobile) via l'API Expo Push ;
-     * les jetons FCM/APNs natifs sont journalisés tant qu'aucun fournisseur direct n'est configuré.
+     * Notification push : jetons Android par Firebase ({@see FcmClient}), jetons Expo par l'API Expo Push.
      */
     protected function sendPush(string $userId, string $title, string $body, array $payload): void
     {
+        $type = (string) ($payload['type'] ?? '');
+        // Clés lues par expo-notifications ; `tag` : une étape remplace la précédente d'une même mission.
+        app(FcmClient::class)->sendAfterResponse($userId, array_filter([
+            'title' => $title,
+            'message' => $body,
+            'body' => json_encode((object) $payload, JSON_UNESCAPED_UNICODE),
+            'channelId' => isset($payload['conversation_id']) ? 'messages' : 'missions',
+            'tag' => $type === 'job_status' ? 'mission-' . ($payload['request_id'] ?? '') : null,
+        ]));
+
         $tokens = PushToken::where('user_id', $userId)->pluck('token');
 
         $messages = $tokens
@@ -174,6 +183,7 @@ class NotificationService
     {
         $labels = [
             'en_route' => 'Le technicien est en route.',
+            'arrived' => 'Le technicien est arrivé.',
             'in_progress' => "L'intervention a démarré.",
             'completed' => "L'intervention est terminée : réglez la facture et laissez votre avis.",
             'cancelled' => "L'intervention a été annulée.",

@@ -47,7 +47,9 @@ class SentryFilter
     {
         $log->setBody(self::scrub($log->getBody()));
         foreach ($log->attributes()->toSimpleArray() as $name => $value) {
-            if (is_string($value)) {
+            if (in_array($name, ['ip', 'email', 'phone'], true)) {
+                $log->setAttribute($name, '[masqué]');
+            } elseif (is_string($value)) {
                 $log->setAttribute($name, self::scrub($value));
             }
         }

@@ -40,6 +40,7 @@ class PositionController extends Controller
                 $request->latitude,
                 $request->longitude
             ));
+            app(\App\Modules\Operations\Services\LiveTrackingService::class)->positionChanged($activeJob);
         }
 
         return response()->json(['status' => 'ok']);

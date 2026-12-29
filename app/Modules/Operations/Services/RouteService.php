@@ -195,6 +195,30 @@ class RouteService
         return $points;
     }
 
+    /** Part du trajet restant à parcourir, de 0 à 1, depuis le point du tracé le plus proche. */
+    public static function remaining(array $point, array $path): float
+    {
+        $scaleY = 111320.0;
+        $scaleX = $scaleY * cos(deg2rad($point[0]));
+        $local = array_map(fn ($p) => [($p[1] - $point[1]) * $scaleX, ($p[0] - $point[0]) * $scaleY], $path);
+        $total = $travelled = 0.0;
+        $best = INF;
+        for ($i = 1; $i < count($local); $i++) {
+            [$ax, $ay] = $local[$i - 1];
+            [$dx, $dy] = [$local[$i][0] - $ax, $local[$i][1] - $ay];
+            $length = hypot($dx, $dy);
+            $t = $length > 0 ? max(0, min(1, -($ax * $dx + $ay * $dy) / $length ** 2)) : 0;
+            $distance = hypot($ax + $t * $dx, $ay + $t * $dy);
+            if ($distance < $best) {
+                $best = $distance;
+                $travelled = $total + $t * $length;
+            }
+            $total += $length;
+        }
+
+        return $total > 0 ? 1 - $travelled / $total : 0.0;
+    }
+
     /** Distance, en mètres, d'un point au segment le plus proche (projection locale plane). */
     public static function distanceToPath(array $point, array $path): float
     {

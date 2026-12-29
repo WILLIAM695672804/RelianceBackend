@@ -19,6 +19,9 @@ class PushTokenController extends Controller
             'device_type' => 'nullable|in:ios,android,web',
         ]);
 
+        // Un téléphone n'a qu'un titulaire : le compte précédent ne doit plus y recevoir ses alertes.
+        PushToken::where('token', $request->token)->where('user_id', '!=', $request->user()->id)->delete();
+
         $pushToken = PushToken::updateOrCreate(
             [
                 'user_id' => $request->user()->id,

@@ -61,6 +61,9 @@ return [
         'url' => env('EXPO_PUSH_URL', 'https://exp.host/--/api/v2/push/send'),
     ],
 
+    // Firebase : compte de service, en chemin de fichier ou en base64. Vide : aucun envoi.
+    'fcm' => ['credentials' => env('FCM_CREDENTIALS')],
+
     // SMS : pilote `log` (défaut, aucun envoi) ou `http` (passerelle JSON à jeton Bearer)
     'sms' => [
         'driver' => env('SMS_DRIVER', 'log'),

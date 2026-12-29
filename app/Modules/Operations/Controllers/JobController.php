@@ -155,6 +155,7 @@ class JobController extends Controller
         }
 
         event(new \App\Events\JobStatusChanged($job->fresh()));
+        app(\App\Modules\Operations\Services\LiveTrackingService::class)->statusChanged($job->fresh());
 
         return new JobResource($job->load(['request', 'appointment']));
     }
