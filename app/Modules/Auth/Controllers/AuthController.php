@@ -7,6 +7,8 @@ use App\Modules\Auth\Models\User;
 use App\Modules\Auth\Requests\RegisterRequest;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Services\TrustedDeviceService;
+use App\Modules\Profile\Models\Agency;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -20,37 +22,52 @@ class AuthController extends Controller
     public function register(RegisterRequest $request)
     {
         $roleName = $request->role ?? 'client';
-        $user = User::create([
-            'name'     => $request->name,
-            'email'    => $request->email,
-            'phone'    => $request->phone,
-            'password' => Hash::make($request->password),
-        ]);
-        $user->assignRole($roleName);
-        
-        // Techniciens require admin approval before being listed
-        if ($roleName === 'technicien') {
-            $user->verified = false;
-            $user->save();
-        }
+        // Le compte et son agence sont créés ensemble, ou pas du tout.
+        $user = DB::transaction(function () use ($request, $roleName) {
+            $user = User::create([
+                'name'     => $request->name,
+                'email'    => $request->email,
+                'phone'    => $request->phone,
+                'password' => Hash::make($request->password),
+            ]);
+            $user->assignRole($roleName);
 
-        // Meta Data Builder
-        $meta = [];
+            // Techniciens require admin approval before being listed
+            if ($roleName === 'technicien') {
+                $user->verified = false;
+                $user->save();
+            }
 
-        // Informations métier additionnelles stockées directement en metadata JSON
-        if ($roleName === 'technicien') {
-            $meta['bio'] = $request->bio;
-            $meta['competences_intro'] = $request->competences;
-        } elseif ($roleName === 'agence') {
-            $meta['agency_name'] = $request->agency_name;
-            $meta['address'] = $request->address;
-            $meta['description'] = $request->description;
-        }
+            // Meta Data Builder
+            $meta = [];
 
-        if(!empty($meta)) {
-            $user->meta = $meta;
-            $user->save();
-        }
+            // Informations métier additionnelles stockées directement en metadata JSON
+            if ($roleName === 'technicien') {
+                $meta['bio'] = $request->bio;
+                $meta['competences_intro'] = $request->competences;
+            } elseif ($roleName === 'agence') {
+                $meta['agency_name'] = $request->agency_name;
+                $meta['address'] = $request->address;
+                $meta['description'] = $request->description;
+            }
+
+            if(!empty($meta)) {
+                $user->meta = $meta;
+                $user->save();
+            }
+
+            if ($roleName === 'agence') {
+                Agency::createFor($user, [
+                    'name' => $request->agency_name,
+                    'description' => $request->description,
+                    'address' => $request->address,
+                    'contact_email' => $user->email,
+                    'contact_phone' => $user->phone,
+                ]);
+            }
+
+            return $user;
+        });
 
         Auth::guard('web')->login($user);
         request()->session()->regenerate();

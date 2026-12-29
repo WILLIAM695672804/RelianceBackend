@@ -32,7 +32,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // ── Agencies ─────────────────────────────────────────────
-    Route::get('agencies', [AgencyController::class, 'index']);
+    Route::get('agencies', [AgencyController::class, 'index'])->middleware('role:admin');
     Route::post('agencies', [AgencyController::class, 'store']);
     Route::get('agencies/{id}', [AgencyController::class, 'show']);
     Route::put('agencies/{id}', [AgencyController::class, 'update']);

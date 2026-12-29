@@ -3,8 +3,11 @@
 namespace App\Modules\Auth\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auth\Models\User;
+use App\Modules\Profile\Models\Agency;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -45,7 +48,10 @@ class ProfileController extends Controller
             $user->email_verified_at = null;
         }
 
-        $user->save();
+        DB::transaction(function () use ($user, $agency) {
+            $user->save();
+            $this->syncAgency($user, $agency);
+        });
 
         // Le nouveau lien est envoyé après l'enregistrement : un échec SMTP ne doit pas faire échouer
         // la modification (renvoi possible depuis le tableau de bord).
@@ -61,6 +67,28 @@ class ProfileController extends Controller
             'message' => 'Profil mis à jour',
             'user' => $user
         ]);
+    }
+
+    /** Reporte le nom et l'adresse sur l'agence, créée ici si l'inscription ne l'avait pas nommée (Google, Apple). */
+    private function syncAgency(User $user, array $values): void
+    {
+        if (!$values) {
+            return;
+        }
+        $attributes = Arr::only($values, ['address']);
+        if (isset($values['agency_name'])) {
+            $attributes['name'] = $values['agency_name'];
+        }
+        $agency = Agency::administeredBy($user);
+        if ($agency) {
+            $agency->update($attributes);
+        } elseif (isset($attributes['name'])) {
+            Agency::createFor($user, $attributes + [
+                'address' => $user->meta['address'] ?? null,
+                'contact_email' => $user->email,
+                'contact_phone' => $user->phone,
+            ]);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Modules\Profile\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Auth\Models\User;
 use App\Modules\Profile\Models\AgencyMembership;
 use App\Modules\Profile\Models\Agency;
 use Illuminate\Http\Request;
@@ -10,15 +11,22 @@ use Illuminate\Support\Str;
 
 class AgencyMemberController extends Controller
 {
+    /** Identité seule : ni courriel, ni téléphone, ni métadonnées des membres. */
+    private const IDENTITY = 'user:id,name,avatar_url,verified';
+
     /**
      * GET /v1/agencies/{id}/members — List members of an agency.
      */
-    public function index(string $id)
+    public function index(Request $request, string $id)
     {
         $agency = Agency::findOrFail($id);
+        if (!$request->user()->hasRole('admin') && !$agency->hasMember($request->user()->id)) {
+            return response()->json(['message' => 'Non autorisé'], 403);
+        }
 
         $members = AgencyMembership::where('agency_id', $id)
-            ->with('user')
+            ->with(self::IDENTITY)
+            ->orderBy('joined_at')
             ->get();
 
         return response()->json(['data' => $members]);
@@ -41,6 +49,11 @@ class AgencyMemberController extends Controller
             return response()->json(['message' => 'Non autorisé'], 403);
         }
 
+        $user = User::findOrFail($request->user_id);
+        if (!$user->hasRole('technicien') || !$user->is_active) {
+            return response()->json(['message' => 'Seul un technicien au compte actif peut rejoindre une agence.'], 422);
+        }
+
         // Check if already member
         $existing = AgencyMembership::where('agency_id', $id)
             ->where('user_id', $request->user_id)
@@ -59,7 +72,7 @@ class AgencyMemberController extends Controller
 
         return response()->json([
             'message' => 'Membre ajouté',
-            'data' => $member->load('user'),
+            'data' => $member->load(self::IDENTITY),
         ], 201);
     }
 
@@ -75,8 +88,8 @@ class AgencyMemberController extends Controller
             return response()->json(['message' => 'Non autorisé'], 403);
         }
 
-        // Un administrateur ne se retire pas lui-même : l'agence resterait sans responsable.
-        if ($userId === $request->user()->id) {
+        // Ni soi-même, ni le compte agence titulaire : l'agence resterait sans responsable.
+        if ($userId === $request->user()->id || User::find($userId)?->hasRole('agence')) {
             return response()->json(['message' => 'Impossible de retirer le propriétaire'], 422);
         }
 

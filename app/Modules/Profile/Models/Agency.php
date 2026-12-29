@@ -5,6 +5,7 @@ namespace App\Modules\Profile\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use App\Modules\Auth\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Agency extends Model
@@ -35,6 +36,35 @@ class Agency extends Model
     public function memberships()
     {
         return $this->hasMany(AgencyMembership::class, 'agency_id');
+    }
+
+    /**
+     * Crée l'agence d'un compte et l'en nomme administrateur. Un compte n'en administre qu'une :
+     * le verrou évite le doublon lors de deux envois simultanés, l'agence existante est alors rendue.
+     */
+    public static function createFor(User $owner, array $attributes): self
+    {
+        return DB::transaction(function () use ($owner, $attributes) {
+            User::whereKey($owner->id)->lockForUpdate()->first();
+            if ($existing = self::administeredBy($owner)) {
+                return $existing;
+            }
+            $agency = self::create($attributes);
+            AgencyMembership::create(['agency_id' => $agency->id, 'user_id' => $owner->id, 'role' => 'admin']);
+
+            return $agency;
+        });
+    }
+
+    public static function administeredBy(User $user): ?self
+    {
+        return self::whereHas('memberships', fn ($q) => $q->where('user_id', $user->id)->where('role', 'admin'))
+            ->oldest()->first();
+    }
+
+    public function hasMember(string $userId): bool
+    {
+        return $this->memberships()->where('user_id', $userId)->exists();
     }
 
     /** Un administrateur de l'agence : le créateur l'est d'office. */
