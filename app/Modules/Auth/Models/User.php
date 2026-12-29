@@ -122,9 +122,8 @@ class User extends Authenticatable implements MustVerifyEmail
     }
     public function hasApprovedKyc(): bool
     {
-        return $this->kycDocuments()
-            ->where('status', 'approved')
-            ->exists();
+        // Toutes les pièces attendues, et non une seule : un refus retire la mention.
+        return array_unique(array_values(\App\Modules\Kyc\Models\KycDocument::overview($this->id))) === ['approved'];
     }
 
     public function agencyMemberships()

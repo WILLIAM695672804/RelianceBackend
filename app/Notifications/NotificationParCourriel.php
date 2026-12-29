@@ -26,6 +26,7 @@ class NotificationParCourriel extends Notification
         'proposal_accepted' => ['Votre intervention', null, 'Suivre mon intervention', '/suivi'],
         'proposal_refused' => ['Votre demande', null, 'Choisir un autre professionnel', '/dashboard'],
         'quote_received' => ['Devis', null, 'Consulter le devis', '/suivi'],
+        'kyc_status' => ['Vérification d’identité', null, 'Voir ma vérification', '/verification'],
         'technician_rejected' => [
             'Votre candidature',
             'Après examen, votre candidature de technicien n\'a pas été retenue pour le moment. Motif indiqué par notre équipe :',

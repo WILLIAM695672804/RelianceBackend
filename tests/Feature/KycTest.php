@@ -174,4 +174,38 @@ class KycTest extends TestCase
         Storage::disk('public')->assertMissing('kyc/ancien.jpg');
         $this->assertSame('contenu', Storage::disk('local')->get('kyc/ancien.jpg'));
     }
+
+    private function decider($admin, KycDocument $doc, string $status): void
+    {
+        $this->actingAs($admin, 'sanctum')->postJson("/api/v1/auth/kyc/{$doc->id}/validate", [
+            'status' => $status, 'rejection_reason' => $status === 'rejected' ? 'Photo floue' : null,
+        ])->assertOk();
+    }
+
+    public function test_un_refus_previent_le_technicien_et_l_accord_n_est_annonce_qu_une_fois(): void
+    {
+        $tech = $this->makeUser('technicien');
+        $admin = $this->makeUser('admin');
+        $piece = fn (string $type) => KycDocument::create(['user_id' => $tech->id, 'type' => $type, 'file_path' => 'x', 'status' => 'pending']);
+        $titres = fn () => \App\Modules\Notification\Models\Notification::where('user_id', $tech->id)->orderBy('created_at')->pluck('title')->all();
+
+        // Recto refusé, verso validé : la pièce entière est refusée.
+        [$recto, $verso] = [$piece('cni'), $piece('cni')];
+        $this->decider($admin, $recto, 'rejected');
+        $this->decider($admin, $recto, 'rejected');
+        $this->decider($admin, $verso, 'approved');
+        $this->assertSame('rejected', KycDocument::overview($tech->id)['cni']);
+        $this->assertFalse($tech->hasApprovedKyc());
+        $this->assertSame(['Pièce refusée : Carte nationale d’identité'], $titres());
+
+        $this->travel(1)->minutes();
+        $nouvelles = array_map($piece, ['cni', 'cni', 'photo', 'casier', 'cert']);
+        $this->assertSame('pending', KycDocument::overview($tech->id)['cni']);
+        foreach ($nouvelles as $doc) {
+            $this->decider($admin, $doc, 'approved');
+        }
+
+        $this->assertTrue($tech->hasApprovedKyc());
+        $this->assertSame(['Pièce refusée : Carte nationale d’identité', 'Identité vérifiée'], $titres());
+    }
 }

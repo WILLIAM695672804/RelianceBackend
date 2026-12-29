@@ -105,6 +105,7 @@ class KycController extends Controller
         ]);
 
         $doc = KycDocument::findOrFail($id);
+        $changed = $doc->status !== $request->status;
 
         $doc->update([
             'status' => $request->status,
@@ -118,9 +119,29 @@ class KycController extends Controller
             $request->rejection_reason
         ));
 
+        if ($changed) {
+            $this->notifyDecision($doc);
+        }
+
         return response()->json([
             'message' => 'KYC mis à jour',
             'document' => $doc,
         ]);
+    }
+
+    /** Un refus est annoncé aussitôt, avec son motif ; l'accord, une seule fois, quand tout est validé. */
+    private function notifyDecision(KycDocument $doc): void
+    {
+        $notifications = app(\App\Modules\Notification\Services\NotificationService::class);
+        $channels = ['in_app', 'push', 'email'];
+        $payload = ['type' => 'kyc_status', 'status' => $doc->status, 'document' => $doc->type];
+
+        if ($doc->status === 'rejected') {
+            $name = KycDocument::REQUIRED[$doc->type] ?? 'Justificatif';
+            $notifications->send($doc->user_id, "Pièce refusée : {$name}",
+                "Motif : {$doc->rejection_reason}. Envoyez une nouvelle version pour poursuivre la vérification.", $payload, $channels);
+        } elseif ($doc->user?->hasApprovedKyc()) {
+            $notifications->send($doc->user_id, 'Identité vérifiée', 'Tous vos documents sont validés.', $payload, $channels);
+        }
     }
 }
