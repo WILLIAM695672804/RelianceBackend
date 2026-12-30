@@ -177,9 +177,15 @@ case "$(demander "Votre choix" "$choix")" in
     *)  rouge "  Choix inconnu."; exit 1 ;;
 esac
 
-titre "Premier administrateur"
-ADMIN_EMAIL=$(sans_espace "Adresse de l'administrateur" "$(lire_ancien ADMIN_EMAIL)")
-ADMIN_PASSWORD=$(secret_ou_conserver "Mot de passe de l'administrateur" ADMIN_PASSWORD)
+if [ "${ENVIRONNEMENT:-}" = production ]; then
+    # Créé après la mise en service par creer-admin.sh, sans que son mot de passe soit écrit ici.
+    ADMIN_EMAIL=$(lire_ancien ADMIN_EMAIL)
+    ADMIN_PASSWORD=$(lire_ancien ADMIN_PASSWORD)
+else
+    titre "Premier administrateur"
+    ADMIN_EMAIL=$(sans_espace "Adresse de l'administrateur" "$(lire_ancien ADMIN_EMAIL)")
+    ADMIN_PASSWORD=$(secret_ou_conserver "Mot de passe de l'administrateur" ADMIN_PASSWORD)
+fi
 
 titre "Secrets"
 # Conservés s'ils existent, engendrés sinon. Les réengendrer serait grave :

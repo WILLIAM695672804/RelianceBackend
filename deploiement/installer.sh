@@ -87,3 +87,4 @@ systemctl start --no-block reliance-suivi.service
 titre "Serveur prêt"
 echo "  Le déploiement commence dès que la version est approuvée dans GitHub."
 echo "  Le suivre :  journalctl -fu reliance-suivi"
+if [ "$ENVIRONNEMENT" = production ]; then echo "  Puis créer l'administrateur :  bash $SERVEUR/deploiement/creer-admin.sh"; fi
