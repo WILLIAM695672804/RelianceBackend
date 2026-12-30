@@ -1,5 +1,68 @@
 # Mise en ligne de Reliance
 
+| Branche (serveur et site) | Adresse | Mise en service | Paiements |
+|---|---|---|---|
+| `main` | https://reliance-cm.org | après approbation dans GitHub | fermés |
+| `preprod` | https://reliance.the7ing.site | automatique | simulés |
+
+Après les tests, GitHub fait avancer la branche `en-service/production` ou `en-service/preproduction` du dépôt. Le
+serveur la consulte toutes les deux minutes (`suivre.sh`), sauvegarde la base, reconstruit, migre, contrôle, et revient
+à la version précédente en cas d'échec (sans annuler les migrations). GitHub ne détient aucun secret ni aucun accès au
+serveur ; il lit le résultat sur `/version.json`.
+
+## Installer la production
+
+Sur le serveur neuf (Debian), en root :
+
+```bash
+apt update && apt install -y git
+mkdir -p ~/reliance && cd ~/reliance
+git clone https://github.com/WILLIAM695672804/RelianceBackend.git
+bash RelianceBackend/deploiement/installer.sh production
+```
+
+Approuver ensuite la mise en service dans GitHub, onglet *Actions* de chacun des deux dépôts, puis :
+
+```bash
+journalctl -fu reliance-suivi            # suivre le déploiement
+cd ~/reliance/RelianceBackend
+bash deploiement/creer-admin.sh          # premier administrateur
+```
+
+Alertes sur téléphone et suivi des erreurs, depuis le poste de développement :
+
+```bash
+SERVEUR=root@reliance-cm.org \
+  bash deploiement/deposer-cles.sh production
+```
+
+## Exploiter
+
+| Besoin | Commande, dans `~/reliance/RelianceBackend` |
+|---|---|
+| Appliquer un changement de `.env`, ou réessayer après un échec | `bash deploiement/suivre.sh --forcer` |
+| Modifier les réglages (ouvrir les paiements…) | `bash deploiement/regler.sh --forcer`, puis la commande précédente |
+| État des services | `bash deploiement/deployer.sh --etat` |
+| Sauvegarder maintenant | `bash deploiement/sauvegarder.sh` |
+| Revenir à une version antérieure | dans GitHub, relancer le travail « mise-en-service » de cette version |
+
+`PAIEMENTS=fermes` fait refuser par nginx les recharges, les retraits, les acceptations de devis et les règlements. Le
+code n'est pas concerné : un client sans solde ne peut donc pas choisir un technicien qui facture son déplacement.
+
+La sauvegarde nocturne (`~/sauvegardes`, 14 jours) reste sur le serveur : en copier régulièrement une ailleurs.
+
+## Relier la préproduction
+
+Sur le serveur partagé, une seule fois ; `publier.sh` n'a ensuite plus lieu d'être :
+
+```bash
+cd ~/reliance && git -C RelianceBackend fetch
+git -C RelianceBackend checkout preprod
+bash RelianceBackend/deploiement/installer.sh preproduction
+```
+
+# Préproduction : installation d'origine, sur le serveur partagé
+
 Second locataire du serveur : SASI y tourne déjà et détient, par son frontal
 Caddy, les ports 80 et 443. Reliance ne publie aucun port.
 
@@ -177,12 +240,3 @@ sauvegarde — essayez-en une sur une base vide.
 | WebSocket qui ne se connecte pas | `PUSHER_APP_KEY` différent entre `.env` et l'interface compilée | reconstruire `web` après tout changement de clé |
 | webhooks NotchPay en `503` | `NOTCHPAY_HASH_KEY` absente | `reliance:verifier-production` |
 | `extension postgis absente` | image de base sans PostGIS | la composition impose `imresamu/postgis`, construction ARM64 du projet PostGIS |
-
-## Ce qui n'a pas été éprouvé
-
-Cette pile a été écrite et vérifiée **statiquement** : YAML et scripts validés,
-images et paquets confirmés disponibles en ARM64, routes et commandes relues
-dans le code. Elle n'a jamais été exécutée. La première mise en service de SASI,
-dans les mêmes conditions, a révélé trois pannes qu'aucun test ne pouvait
-voir — toutes des hypothèses sur l'environnement, vraies en développement et
-fausses dans un conteneur. Attendez-vous à une ou deux corrections.
