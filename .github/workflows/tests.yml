@@ -83,3 +83,43 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: php artisan key:generate
       - run: infection --threads=2 --min-msi=60 --min-covered-msi=70 --no-progress
+
+  # Mise en service. « main » vise la production, après approbation dans GitHub ; « preprod », la préproduction.
+  # Aucun secret : ce travail désigne la version approuvée, que le serveur vient chercher lui-même
+  # (RelianceBackend/deploiement/suivre.sh).
+  mise-en-service:
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'preprod')
+    needs: phpunit
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'preproduction' }}
+      url: ${{ github.ref_name == 'main' && 'https://reliance-cm.org' || 'https://reliance.the7ing.site' }}
+    concurrency:
+      group: mise-en-service-${{ github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      BRANCHE: en-service/${{ github.ref_name == 'main' && 'production' || 'preproduction' }}
+      SITE: ${{ github.ref_name == 'main' && 'https://reliance-cm.org' || 'https://reliance.the7ing.site' }}
+    steps:
+      - name: Désigner la version approuvée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCHE" -f sha="$GITHUB_SHA" -F force=true --silent \
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BRANCHE" -f sha="$GITHUB_SHA" --silent
+      - name: Attendre la confirmation du serveur
+        run: |
+          for essai in $(seq 210); do
+            etat="$(curl -fsS -m 10 "$SITE/version.json" 2>/dev/null || true)"
+            if [ "$(jq -r '.serveur // empty' <<< "$etat" 2>/dev/null)" = "$GITHUB_SHA" ]; then
+              case "$(jq -r .etat <<< "$etat")" in
+                en-service) echo "En service : $etat"; exit 0 ;;
+                echec) echo "::error::Échec sur le serveur : journalctl -u reliance-suivi"; exit 1 ;;
+              esac
+            fi
+            sleep 20
+          done
+          echo "::error::Le serveur n'a pas confirmé la version : journalctl -u reliance-suivi"; exit 1

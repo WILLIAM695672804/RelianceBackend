@@ -1,0 +1,28 @@
+# Frontal d'un serveur consacré à Reliance. Sur un serveur partagé, celui de SASI est utilisé.
+name: frontal
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    # Le dossier entier et non le fichier : « git » remplace les fichiers, un montage unitaire garderait l'ancien.
+    command: caddy run --config /etc/reliance/Caddyfile --adapter caddyfile
+    ports: ["80:80", "443:443"]
+    volumes:
+      - .:/etc/reliance:ro
+      - ${SITES:?dossier des sites}:/etc/caddy/sites:ro
+      - caddy_data:/data          # certificats : à conserver
+      - caddy_config:/config
+      - caddy_journaux:/var/log/caddy
+    networks: [frontal]
+    mem_limit: 128m
+    restart: unless-stopped
+
+networks:
+  frontal:
+    name: frontal
+    external: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  caddy_journaux:

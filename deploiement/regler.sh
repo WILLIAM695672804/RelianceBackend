@@ -44,7 +44,13 @@ lire_ancien() {        # lire_ancien <clé>
     sed -n "s/^$1=//p" "$ANCIEN" | head -1 | sed -e "s/^[\"']//" -e "s/[\"']\$//"
 }
 
-titre "Réglages de Reliance en production"
+defaut() {             # defaut <clé> <valeur si absente>
+    local valeur
+    valeur=$(lire_ancien "$1")
+    printf '%s' "${valeur:-$2}"
+}
+
+titre "Réglages de Reliance"
 [ -n "$ANCIEN" ] && vert "  valeurs reprises de $ANCIEN — « Entrée » les conserve"
 
 demander() {           # demander <invite> <défaut>
@@ -106,14 +112,14 @@ secret() {             # secret <invite>  — saisie masquée, obligatoire
     done
 }
 
-DOMAINE=$(sans_espace "Nom de domaine" "$(lire_ancien DOMAINE || echo reliance.the7ing.site)")
+DOMAINE=$(sans_espace "Nom de domaine" "$(defaut DOMAINE "$([ "${ENVIRONNEMENT:-}" = production ] && echo reliance-cm.org || echo reliance.the7ing.site)")")
 
 titre "Courriel — obligatoire"
 echo "  Sans SMTP réel, aucune vérification d'adresse ni réinitialisation de"
 echo "  mot de passe n'atteint l'utilisateur, et production:preflight refuse"
 echo "  le déploiement."
-MAIL_HOST=$(sans_espace "Serveur SMTP" "$(lire_ancien MAIL_HOST)")
-MAIL_PORT=$(sans_espace "Port SMTP (465 pour SSL, 587 pour STARTTLS)" "$(lire_ancien MAIL_PORT || echo 465)")
+MAIL_HOST=$(sans_espace "Serveur SMTP" "$(defaut MAIL_HOST mail98.lwspanel.com)")
+MAIL_PORT=$(sans_espace "Port SMTP (465 pour SSL, 587 pour STARTTLS)" "$(defaut MAIL_PORT 465)")
 
 # Le port décide du chiffrement, et les confondre donne un échec de
 # négociation TLS qui ne nomme jamais sa cause : 465 ouvre une liaison déjà
@@ -125,36 +131,51 @@ else
 fi
 vert "  chiffrement : $MAIL_ENCRYPTION"
 
-MAIL_USERNAME=$(sans_espace "Compte SMTP" "$(lire_ancien MAIL_USERNAME)")
+MAIL_USERNAME=$(sans_espace "Compte SMTP" "$(defaut MAIL_USERNAME "no-reply@$DOMAINE")")
 MAIL_PASSWORD=$(secret_ou_conserver "Mot de passe SMTP" MAIL_PASSWORD)
 # Par défaut le compte SMTP lui-même : la plupart des serveurs refusent
 # d'expédier sous une adresse qui n'est pas celle du compte authentifié, et
 # « no-reply@reliance.the7ing.site » n'est pas une boîte qui existe.
 MAIL_FROM_ADDRESS=$(sans_espace "Adresse d'expédition" "$MAIL_USERNAME")
+MAIL_REPLY_TO_ADDRESS=$(sans_espace "Adresse des réponses, réellement relevée" "$(defaut MAIL_REPLY_TO_ADDRESS "contact@${MAIL_USERNAME#*@}")")
 
 titre "Paiements"
-echo "  En préproduction, le parcours de paiement se déroule en entier sans"
-echo "  compte marchand ni argent : un paiement part « en attente », comme un"
-echo "  push USSD, puis se confirme au bout de quelques secondes."
-reponse=$(demander "Simuler les paiements ? (o/n)" "o")
-case "$reponse" in
-    [oO]*) PREPRODUCTION=true ;;
-    *)     PREPRODUCTION=false ;;
+echo "  1. fermés    le parcours s'arrête au devis, aucun argent ne circule"
+echo "  2. simulés   parcours complet, sans argent (préproduction seulement)"
+echo "  3. Fapshi    encaissement réel"
+echo "  4. NotchPay  encaissement réel"
+if [ "${ENVIRONNEMENT:-}" = production ]; then choix=1; else choix=2; fi
+PAIEMENTS=ouverts PAIEMENT_SIMULE=false PREPRODUCTION=false
+PAIEMENT_FOURNISSEUR=$(defaut PAIEMENT_FOURNISSEUR notchpay)
+NOTCHPAY_PUBLIC_KEY=$(lire_ancien NOTCHPAY_PUBLIC_KEY)
+NOTCHPAY_PRIVATE_KEY=$(lire_ancien NOTCHPAY_PRIVATE_KEY)
+NOTCHPAY_HASH_KEY=$(lire_ancien NOTCHPAY_HASH_KEY)
+FAPSHI_BASE_URL=$(defaut FAPSHI_BASE_URL https://sandbox.fapshi.com)
+FAPSHI_API_USER=$(lire_ancien FAPSHI_API_USER)
+FAPSHI_API_KEY=$(lire_ancien FAPSHI_API_KEY)
+FAPSHI_WEBHOOK_SECRET=$(lire_ancien FAPSHI_WEBHOOK_SECRET)
+case "$(demander "Votre choix" "$choix")" in
+    1)  PAIEMENTS=fermes PAIEMENT_FOURNISSEUR=fapshi FAPSHI_BASE_URL=https://live.fapshi.com
+        # Le contrôle de production exige des clés : valeurs sans pouvoir, refusées par Fapshi,
+        # et un secret de notification que personne ne connaît.
+        FAPSHI_API_USER=${FAPSHI_API_USER:-paiements-fermes}
+        FAPSHI_API_KEY=${FAPSHI_API_KEY:-paiements-fermes}
+        FAPSHI_WEBHOOK_SECRET=${FAPSHI_WEBHOOK_SECRET:-$(openssl rand -hex 24)}
+        vert "  paiements fermés" ;;
+    2)  [ "${ENVIRONNEMENT:-}" != production ] || { rouge "  Interdit en production : chacun pourrait se créditer."; exit 1; }
+        PAIEMENT_SIMULE=true PREPRODUCTION=true
+        vert "  paiements simulés" ;;
+    3)  PAIEMENT_FOURNISSEUR=fapshi FAPSHI_BASE_URL=https://live.fapshi.com
+        FAPSHI_API_USER=$(sans_espace "Identifiant (API user) réel" "$FAPSHI_API_USER")
+        FAPSHI_API_KEY=$(secret_ou_conserver "Clé (API key) réelle" FAPSHI_API_KEY)
+        FAPSHI_WEBHOOK_SECRET=$(secret_ou_conserver "Secret de notification" FAPSHI_WEBHOOK_SECRET)
+        echo "  Adresse à déclarer chez Fapshi : https://$DOMAINE/api/v1/webhooks/fapshi" ;;
+    4)  PAIEMENT_FOURNISSEUR=notchpay
+        NOTCHPAY_PUBLIC_KEY=$(sans_espace "Clé publique" "$NOTCHPAY_PUBLIC_KEY")
+        NOTCHPAY_PRIVATE_KEY=$(secret_ou_conserver "Clé privée" NOTCHPAY_PRIVATE_KEY)
+        NOTCHPAY_HASH_KEY=$(secret_ou_conserver "Clé de signature des webhooks" NOTCHPAY_HASH_KEY) ;;
+    *)  rouge "  Choix inconnu."; exit 1 ;;
 esac
-
-NOTCHPAY_PUBLIC_KEY=""
-NOTCHPAY_PRIVATE_KEY=""
-NOTCHPAY_HASH_KEY=""
-if [ "$PREPRODUCTION" = false ]; then
-    titre "NotchPay — obligatoire"
-    echo "  Les clés se prennent sur business.notchpay.co. Sans la clé de"
-    echo "  signature, les webhooks sont refusés et aucun paiement n'est confirmé."
-    NOTCHPAY_PUBLIC_KEY=$(sans_espace "Clé publique" "$(lire_ancien NOTCHPAY_PUBLIC_KEY)")
-    NOTCHPAY_PRIVATE_KEY=$(secret_ou_conserver "Clé privée" NOTCHPAY_PRIVATE_KEY)
-    NOTCHPAY_HASH_KEY=$(secret_ou_conserver "Clé de signature des webhooks" NOTCHPAY_HASH_KEY)
-else
-    vert "  paiements simulés : aucune clé NotchPay nécessaire"
-fi
 
 titre "Premier administrateur"
 ADMIN_EMAIL=$(sans_espace "Adresse de l'administrateur" "$(lire_ancien ADMIN_EMAIL)")
@@ -190,6 +211,7 @@ PUSHER_APP_SECRET=$(engendrer PUSHER_APP_SECRET 'openssl rand -hex 24')
 # même chose, mais elle exige PHP, absent de l'hôte.
 APP_KEY=$(engendrer APP_KEY 'printf "base64:%s" "$(openssl rand -base64 32)"')
 
+umask 077
 [ -f .env ] && cp -f .env .env.precedent
 
 {
@@ -235,19 +257,24 @@ APP_KEY=$(engendrer APP_KEY 'printf "base64:%s" "$(openssl rand -base64 32)"')
     echo "MAIL_ENCRYPTION=$MAIL_ENCRYPTION"
     echo "MAIL_FROM_ADDRESS=$MAIL_FROM_ADDRESS"
     echo "MAIL_FROM_NAME=Reliance"
-    # Facultative : boîte réellement relevée pour les réponses (conservée telle quelle).
-    echo "MAIL_REPLY_TO_ADDRESS=$(lire_ancien MAIL_REPLY_TO_ADDRESS)"
+    echo "MAIL_REPLY_TO_ADDRESS=$MAIL_REPLY_TO_ADDRESS"
     echo
     echo "NOTCHPAY_BASE_URL=https://api.notchpay.co"
     echo "NOTCHPAY_PUBLIC_KEY=$NOTCHPAY_PUBLIC_KEY"
     echo "NOTCHPAY_PRIVATE_KEY='$NOTCHPAY_PRIVATE_KEY'"
     echo "NOTCHPAY_HASH_KEY='$NOTCHPAY_HASH_KEY'"
-    echo "PAIEMENT_SIMULE=$PREPRODUCTION"
+    echo "PAIEMENTS=$PAIEMENTS"
+    echo "PAIEMENT_FOURNISSEUR=$PAIEMENT_FOURNISSEUR"
+    echo "FAPSHI_BASE_URL=$FAPSHI_BASE_URL"
+    echo "FAPSHI_API_USER=$FAPSHI_API_USER"
+    echo "FAPSHI_API_KEY='$FAPSHI_API_KEY'"
+    echo "FAPSHI_WEBHOOK_SECRET='$FAPSHI_WEBHOOK_SECRET'"
+    echo "PAIEMENT_SIMULE=$PAIEMENT_SIMULE"
     echo "PAIEMENT_SIMULE_DELAI_S=5"
     echo "PREPRODUCTION=$PREPRODUCTION"
     echo
-    echo "SMS_DRIVER=log"
-    echo "SMS_SENDER=Reliance"
+    echo "SMS_DRIVER=$(defaut SMS_DRIVER log)"
+    echo "SMS_SENDER=$(defaut SMS_SENDER Reliance)"
     echo "EXPO_PUSH_URL=https://exp.host/--/api/v2/push/send"
     echo
     # Déposées par deposer-cles.sh, conservées telles quelles.
@@ -259,8 +286,15 @@ APP_KEY=$(engendrer APP_KEY 'printf "base64:%s" "$(openssl rand -base64 32)"')
     echo "SSE_MAX_SECONDS=300"
     echo "ADMIN_EMAIL=$ADMIN_EMAIL"
     echo "ADMIN_PASSWORD='$ADMIN_PASSWORD'"
-} > .env
-chmod 600 .env
+} > .env.neuf
+# Réglages que ce script ne connaît pas (Google, Apple, OSRM, fournisseur de SMS…) : repris tels quels.
+if [ -n "$ANCIEN" ]; then
+    grep -E '^[A-Z][A-Z0-9_]*=' "$ANCIEN" | while IFS= read -r ligne; do
+        grep -q "^${ligne%%=*}=" .env.neuf || printf '%s\n' "$ligne"
+    done > .env.repris
+    cat .env.repris >> .env.neuf; rm -f .env.repris
+fi
+mv .env.neuf .env
 
 titre "Relecture"
 if docker compose --env-file .env -f deploiement/docker-compose.production.yml \
@@ -273,7 +307,7 @@ else
     exit 1
 fi
 
-sed -E 's/^(APP_KEY|DB_PASSWORD|FCM_CREDENTIALS|SENTRY_LARAVEL_DSN|PUSHER_APP_SECRET|MAIL_PASSWORD|NOTCHPAY_PRIVATE_KEY|NOTCHPAY_HASH_KEY|ADMIN_PASSWORD)=.*/\1=…/' .env | sed 's/^/  /'
+sed -E 's/^(APP_KEY|DB_PASSWORD|FCM_CREDENTIALS|SENTRY_LARAVEL_DSN|PUSHER_APP_SECRET|MAIL_PASSWORD|NOTCHPAY_PRIVATE_KEY|NOTCHPAY_HASH_KEY|FAPSHI_API_KEY|FAPSHI_WEBHOOK_SECRET|SMS_API_KEY|GOOGLE_CLIENT_SECRET|GOOGLE_MAPS_SERVER_KEY|APPLE_PRIVATE_KEY|ADMIN_PASSWORD)=.*/\1=…/' .env | sed 's/^/  /'
 
 titre "Fichier .env écrit (droits 600)"
-echo "  Étape suivante :  bash deploiement/deployer.sh"
+echo "  Étape suivante :  bash deploiement/suivre.sh --forcer"

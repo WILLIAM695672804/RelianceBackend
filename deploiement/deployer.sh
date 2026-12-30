@@ -4,14 +4,16 @@
 #
 #     bash deploiement/deployer.sh            # construire, migrer, démarrer
 #     bash deploiement/deployer.sh --semer    # idem, puis semences (première fois)
+#     bash deploiement/deployer.sh --semer-si-vide   # idem, semences si la base est neuve
 #     bash deploiement/deployer.sh --etat     # relevé seulement
 #
 # Idempotent : relançable sans dommage. Il s'arrête au premier échec en nommant
 # la cause.
 #
-# Le frontal Caddy appartient à SASI et détient les ports 80 et 443. Ce script
-# ne le redémarre jamais : il dépose le fichier de site et demande un
-# rechargement, qui n'interrompt pas l'autre application.
+# Serveur partagé : le frontal Caddy appartient à SASI et détient les ports 80
+# et 443. Ce script ne le redémarre jamais : il dépose le fichier de site et
+# demande un rechargement, qui n'interrompt pas l'autre application.
+# Serveur consacré à Reliance : il démarre son propre frontal (deploiement/frontal).
 
 set -euo pipefail
 
@@ -32,8 +34,17 @@ vert()  { printf '\033[32m%s\033[0m\n' "$*"; }
 titre() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 composer_() { docker compose --env-file .env -f "$COMPOSITION" "$@"; }
-frontal()   { docker compose -f "$FRONTAL_RACINE/docker-compose.yml" \
-                  --env-file "$HOME/AppSuivi/sasi-ia/.env" "$@"; }
+
+ETAT="$(cd .. && pwd)/etat"
+if [ "$(cat "$ETAT/environnement" 2>/dev/null || true)" = production ]; then
+    SITES="$ETAT/sites" CADDYFILE=/etc/reliance/Caddyfile
+    export SITES
+    frontal() { docker compose -f deploiement/frontal/docker-compose.yml "$@"; }
+else
+    SITES="$FRONTAL_RACINE/sites" CADDYFILE=/etc/caddy/Caddyfile
+    frontal() { docker compose -f "$FRONTAL_RACINE/docker-compose.yml" \
+                    --env-file "$HOME/AppSuivi/sasi-ia/.env" "$@"; }
+fi
 
 # ------------------------------------------------------------------ contrôles
 verifier_prealables() {
@@ -87,14 +98,16 @@ verifier_prealables() {
         exit 1; }
     local branche
     branche=$(git -C ../RelianceFrontend rev-parse --abbrev-ref HEAD 2>/dev/null || echo inconnue)
-    if [ "$branche" = devFrontend ]; then
+    if [ "${PASSER_BRANCHE:-}" = 1 ]; then
+        vert "  dépôt de l'interface présent, version $(git -C ../RelianceFrontend rev-parse --short HEAD)"
+    elif [ "$branche" = devFrontend ]; then
         vert "  dépôt de l'interface présent, branche devFrontend"
     else
         rouge "  ../RelianceFrontend est sur « $branche », or la version à jour"
         rouge "  de l'interface vit sur « devFrontend » (main a 63 commits de retard)."
         echo "    git -C ../RelianceFrontend checkout devFrontend"
         echo "    Pour poursuivre malgré tout : PASSER_BRANCHE=1 $0"
-        [ "${PASSER_BRANCHE:-}" = "1" ] || exit 1
+        exit 1
     fi
 
     # Le certificat ne s'obtient que si le domaine désigne déjà cette machine.
@@ -185,6 +198,10 @@ semer() {
     vert "  données initiales en place"
 }
 
+base_vide() {
+    [ "$(composer_ exec -T base psql -U "$DB_USERNAME" -d "$DB_DATABASE" -tAc 'select count(*) from users' </dev/null)" = 0 ]
+}
+
 compiler_les_caches() {
     titre "Caches de configuration"
     # Dans cet ordre : vider d'abord, car un cache de l'image précédente
@@ -213,22 +230,33 @@ controler_la_production() {
 
 publier_le_site() {
     titre "Frontal partagé"
-    if [ ! -d "$FRONTAL_RACINE/sites" ]; then
-        rouge "  $FRONTAL_RACINE/sites est introuvable."
+    if [ ! -d "$SITES" ]; then
+        rouge "  $SITES est introuvable."
         echo "    Le frontal appartient à SASI. Indiquez son emplacement :"
         echo "    FRONTAL_RACINE=/chemin/vers/config/proxy $0"
         exit 1
     fi
 
-    cp -f deploiement/reliance.caddy "$FRONTAL_RACINE/sites/reliance.caddy"
-    vert "  sites/reliance.caddy déposé"
+    local fichier="$SITES/reliance.caddy" precedent=""
+    [ ! -f "$fichier" ] || precedent="$(cat "$fichier")"
+    {
+        sed "s|^{\$DOMAINE_RELIANCE:[^}]*}|$DOMAINE|" deploiement/reliance.caddy
+        # « www » n'est servi que s'il désigne cette machine : sinon le certificat échouerait sans fin.
+        if [ "$(getent ahostsv4 "www.$DOMAINE" | awk '{print $1; exit}')" = "$(getent ahostsv4 "$DOMAINE" | awk '{print $1; exit}')" ]; then
+            printf '\nwww.%s {\n\tredir https://%s{uri} permanent\n}\n' "$DOMAINE" "$DOMAINE"
+        fi
+    } > "$fichier"
+    vert "  $fichier déposé"
+    [ "$SITES" != "$ETAT/sites" ] || frontal up -d --wait
 
     # Un rechargement, jamais un redémarrage : le frontal sert aussi SASI.
-    if frontal exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+    if frontal exec -T caddy caddy reload --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1 </dev/null; then
         vert "  frontal rechargé sans interruption"
     else
         rouge "  le rechargement a échoué. Détail :"
-        frontal exec -T caddy caddy validate --config /etc/caddy/Caddyfile 2>&1 | tail -10
+        frontal exec -T caddy caddy validate --config "$CADDYFILE" --adapter caddyfile 2>&1 </dev/null | tail -10 || true
+        # Un fichier fautif empêcherait aussi le frontal partagé de redémarrer.
+        if [ -n "$precedent" ]; then printf '%s\n' "$precedent" > "$fichier"; else rm -f "$fichier"; fi
         exit 1
     fi
 }
@@ -262,6 +290,7 @@ SEMER=0
 case "${1:-}" in
     --etat)  set -a; . ./.env; set +a; etat; exit 0 ;;
     --semer) SEMER=1 ;;
+    --semer-si-vide) SEMER=vide ;;
     "")      ;;
     *)       rouge "Option inconnue : $1"; exit 1 ;;
 esac
@@ -271,7 +300,7 @@ preparer_le_reseau
 construire_et_demarrer
 attendre_la_base
 migrer
-[ "$SEMER" = 1 ] && semer
+if [ "$SEMER" = 1 ] || { [ "$SEMER" = vide ] && base_vide; }; then semer; fi
 compiler_les_caches
 controler_la_production
 publier_le_site

@@ -1,0 +1,6 @@
+import /etc/caddy/sites/*.caddy
+
+# Nom de domaine inconnu : aucun certificat n'est demandé pour lui.
+:80 {
+	respond "Hôte inconnu" 421
+}
